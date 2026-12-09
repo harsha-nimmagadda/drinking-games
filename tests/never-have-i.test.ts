@@ -391,7 +391,7 @@ describe('never-have-i engine rules', () => {
     expect(clamped.rounds).toBe(20);
     expect(clamped.ramp).toBe(true);
     expect(clamped.answerTimer).toBe(30);
-    expect(clamped.night.level).toBe(2);
+    expect(clamped.night.level).toBe(4);
   });
 
   it('checks flags & size budgets at 16 players (pub <= 24 KB, priv <= 4 KB, action <= 4 KB)', () => {
