@@ -1,0 +1,113 @@
+import { eligible } from '../../drink/content';
+import type { Drink } from '../../drink/drinks';
+import type { Level, NightRules, Tag } from '../../drink/night';
+import type { Rng } from '../types';
+
+export type Preset = 'classic' | 'wild';
+
+/** What a rule needs from the table once its card is drawn. */
+export type RuleKind =
+  | 'cascade' // everyone drinks, starting with the drawer
+  | 'target' // drawer picks someone, they drink
+  | 'self' // drawer drinks
+  | 'loser' // "Who lost?": the group picks the loser, they drink
+  | 'thumb' // drawer becomes Thumb Boss
+  | 'quiz' // drawer becomes Quiz Master
+  | 'mate' // drawer picks a drinking mate
+  | 'rule' // drawer types a house rule
+  | 'pour' // king: pour into the cup, the 4th drinks it
+  | 'dare'; // drawer does the dare or drinks
+
+export interface RuleDef {
+  /** Stable unique id, e.g. "c7" or "w6-strip". */
+  id: string;
+  rank: number;
+  preset: Preset;
+  /** Short title shown on the rule card. */
+  name: string;
+  /** Template text: {a} = the drawer, {drink} = the scaled amount. */
+  text: string;
+  kind: RuleKind;
+  /** Amount for the rule (penalty for thumb / quiz roles). */
+  drink?: Drink;
+  /** Minimum night level. */
+  level: Level;
+  tags?: Tag[];
+  /** Selection weight among eligible variants of the same rank (default 1). */
+  w?: number;
+}
+
+const sip = (n: number): Drink => ({ k: 'sip', n });
+const SHOT: Drink = { k: 'shot' };
+
+function r(
+  preset: Preset,
+  id: string,
+  rank: number,
+  name: string,
+  kind: RuleKind,
+  text: string,
+  extra: { drink?: Drink; level?: Level; tags?: Tag[]; w?: number } = {},
+): RuleDef {
+  return { id: `${preset === 'classic' ? 'c' : 'w'}${id}`, rank, preset, name, kind, text, level: extra.level ?? 1, drink: extra.drink, tags: extra.tags, w: extra.w };
+}
+
+export const CLASSIC_RULES: RuleDef[] = [
+  r('classic', '1', 1, 'Cascade', 'cascade', 'Everyone drinks in a chain, starting with {a}. Nobody stops before the person before them does. Minimum {drink} each.', { drink: sip(2) }),
+  r('classic', '2', 2, 'You', 'target', '{a} points at someone. That someone drinks {drink}.', { drink: sip(2) }),
+  r('classic', '3', 3, 'Me', 'self', '{a} drinks {drink}. Better luck next card.', { drink: sip(3) }),
+  r('classic', '4', 4, 'Floor', 'loser', 'Everyone touch the floor, fast! Last one down drinks {drink}.', { drink: sip(2) }),
+  r('classic', '5', 5, 'Thumb Boss', 'thumb', '{a} is the Thumb Boss until the next 5. Whenever the boss sneaks a thumb onto the table, everyone copies; last thumb drinks {drink}.', { drink: sip(2) }),
+  r('classic', '6', 6, 'Sky', 'loser', 'Point at the ceiling! The last finger up drinks {drink}.', { drink: sip(2) }),
+  r('classic', '7', 7, 'Rhyme Time', 'loser', '{a} says a word. Go round the table rhyming with it. First to blank, repeat or make one up drinks {drink}.', { drink: sip(2) }),
+  r('classic', '8', 8, 'Mate', 'mate', '{a} picks a drinking mate. Whenever one of them drinks, the other drinks too. Mates can chain.'),
+  r('classic', '9', 9, 'Categories', 'loser', '{a} names a category (pizza toppings, bad ideas...). Go round, no repeats. First to fail drinks {drink}.', { drink: sip(2) }),
+  r('classic', '10', 10, 'Quiz Master', 'quiz', '{a} is the Quiz Master until the next 10. Anyone who answers a question from the Quiz Master drinks {drink}. Sneaky questions encouraged.', { drink: sip(2) }),
+  r('classic', '11', 11, 'Make a Rule', 'rule', '{a} makes a house rule that lasts all game. Break it and you drink.'),
+  r('classic', '12', 12, 'Questions', 'loser', '{a} asks anyone a question. They answer with a question, and so on round the table. First to answer or stall drinks {drink}.', { drink: sip(2) }),
+  r('classic', '13', 13, 'Pour', 'pour', '{a} pours a good splash of their drink into the Cup. The 4th king drinks the whole Cup!'),
+  // Level-aware variants (they only appear when the night level allows and no nope tag is on).
+  r('classic', '11-spicy', 11, 'Make a Rule (spicy)', 'rule', '{a} makes a house rule that lasts all game. Flirty and cheeky welcome. Break it and you drink.', { level: 4, tags: ['sexual'], w: 2 }),
+  r('classic', '12-kiss', 12, 'Kiss or Drink', 'dare', '{a} gives someone a kiss, only if they are up for it, cheek or hand counts. Or {a} drinks {drink}.', { level: 4, tags: ['kissing'], drink: sip(3), w: 2 }),
+];
+
+export const WILD_RULES: RuleDef[] = [
+  r('wild', '1', 1, 'Big Cascade', 'cascade', 'Everyone drinks in a chain, starting with {a}. Nobody stops before the person before them. Minimum {drink} each.', { drink: sip(3) }),
+  r('wild', '2', 2, 'You', 'target', '{a} points at someone. That someone drinks {drink}.', { drink: sip(4) }),
+  r('wild', '2-shot', 2, 'You (shot)', 'target', '{a} chooses a victim. They take {drink}. No arguing.', { level: 3, drink: SHOT }),
+  r('wild', '3', 3, 'Me', 'self', '{a} takes {drink}. Cheers.', { drink: SHOT }),
+  r('wild', '4', 4, 'Floor', 'loser', 'Everyone touch the floor, fast! Last one down drinks {drink}.', { drink: sip(3) }),
+  r('wild', '5', 5, 'Thumb Boss', 'thumb', '{a} is the Thumb Boss until the next 5. When the boss slips a thumb onto the table, copy it. Last thumb drinks {drink}.', { drink: sip(3) }),
+  r('wild', '6', 6, 'Sky', 'loser', 'Point at the ceiling! The last finger up drinks {drink}.', { drink: sip(3) }),
+  r('wild', '6-strip', 6, 'Strip or Sip', 'dare', '{a} takes off one item of clothing (socks count, nothing past underwear) or drinks {drink}.', { level: 4, tags: ['stripping'], drink: sip(4), w: 3 }),
+  r('wild', '7', 7, 'Rhyme Time', 'loser', '{a} says a word. Go round the table rhyming. First to blank, repeat or invent one drinks {drink}.', { drink: sip(3) }),
+  r('wild', '7-truth', 7, 'Truth or Sip', 'dare', '{a} answers any question the group fires at them, honestly, or drinks {drink}.', { level: 2, drink: sip(4), w: 2 }),
+  r('wild', '8', 8, 'Mate', 'mate', '{a} picks a drinking mate. Whenever one of them drinks, the other drinks too. Mates can chain.'),
+  r('wild', '9', 9, 'Categories', 'loser', '{a} names a category. Go round, no repeats. First to fail drinks {drink}.', { drink: sip(3) }),
+  r('wild', '9-shot', 9, 'Categories (hard mode)', 'loser', '{a} names a category, and you go round at double speed. The first to fail takes {drink}.', { level: 3, drink: SHOT }),
+  r('wild', '10', 10, 'Quiz Master', 'quiz', '{a} is the Quiz Master until the next 10. Anyone who answers a question from the Quiz Master drinks {drink}.', { drink: sip(3) }),
+  r('wild', '11', 11, 'Make a Rule', 'rule', '{a} makes a house rule that lasts all game. Break it and you drink.'),
+  r('wild', '11-spicy', 11, 'Make a Rule (spicy)', 'rule', '{a} makes a house rule that lasts all game. Dirty is allowed, consent is not optional. Break it and you drink.', { level: 4, tags: ['sexual'], w: 2 }),
+  r('wild', '12', 12, 'Questions', 'loser', '{a} asks anyone a question. They answer with a question, and so on. First to answer or stall drinks {drink}.', { drink: sip(3) }),
+  r('wild', '12-roast', 12, 'Roast Round', 'dare', '{a} roasts the person on their left, kindly savage. If the table groans, {a} drinks {drink}.', { level: 2, drink: sip(3), w: 2 }),
+  r('wild', '12-kiss', 12, 'Kiss or Drink', 'dare', '{a} gives someone a kiss, only if they are up for it, cheek or hand counts. Or {a} drinks {drink}.', { level: 4, tags: ['kissing'], drink: sip(4), w: 2 }),
+  r('wild', '13', 13, 'Pour', 'pour', '{a} pours a good splash of their drink into the Cup. The 4th king drinks the whole Cup!'),
+];
+
+export const ALL_RULES: RuleDef[] = [...CLASSIC_RULES, ...WILD_RULES];
+export const RULE_BY_ID: ReadonlyMap<string, RuleDef> = new Map(ALL_RULES.map((x) => [x.id, x]));
+
+/** Rule for `rank` under `preset`, honouring level and nope tags; falls back to Classic, then to plain Classic. */
+export function chooseRule(preset: Preset, rank: number, night: NightRules, players: number, rng: Rng): RuleDef {
+  const pool = (list: RuleDef[]) => eligible(list.filter((x) => x.rank === rank), night, { players });
+  let c = preset === 'wild' ? pool(WILD_RULES) : [];
+  if (c.length === 0) c = pool(CLASSIC_RULES);
+  if (c.length === 0) return CLASSIC_RULES.find((x) => x.rank === rank && x.level === 1)!;
+  const total = c.reduce((a, x) => a + (x.w ?? 1), 0);
+  let roll = rng.next() * total;
+  for (const x of c) {
+    roll -= x.w ?? 1;
+    if (roll < 0) return x;
+  }
+  return c[c.length - 1]!;
+}
