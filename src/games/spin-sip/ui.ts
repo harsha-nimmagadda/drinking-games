@@ -17,7 +17,6 @@ import {
   promptCard,
   scoreboard,
 } from '../../party/kit';
-import { seatColor } from '../../party/colors';
 import { sfx } from '../../shell/sfx';
 import { h, svgEl, svgFragment } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
