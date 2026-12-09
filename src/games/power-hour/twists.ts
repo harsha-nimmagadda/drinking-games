@@ -133,7 +133,7 @@ export const TWISTS_3: Twist[] = [
 // ============================================================================
 export const TWISTS_4: Twist[] = [
   pk('w4-01', 4, 'Kiss the person on your right (cheek counts) or take {drink}. Tap whoever backs out.', sip(4), { tags: ['kissing'], min: 2 }),
-  pk('w4-02', 4, 'Everyone wearing black or red takes {drink}. Dress codes are a rumour.', sip(4)),
+  pk('w4-02', 4, 'Anyone who has ever dressed up just to catch one particular person\'s eye takes {drink}. Name the outfit.', sip(3), { tags: ['sexual'] }),
   pk('w4-03', 4, 'Anyone who has ever sent a flirty text to the wrong person takes {drink}.', sip(3), { tags: ['sexual', 'phone'] }),
   pk('w4-04', 4, 'Anyone who has kissed someone at this table takes {drink}. Eyes up, no names needed.', sip(3), { tags: ['kissing', 'sexual'] }),
   fr('w4-05', 4, '{a} gives {b} a slow, ridiculous compliment about their best feature. Make them blush. Eye contact required.', { tags: ['sexual'], min: 2 }),
