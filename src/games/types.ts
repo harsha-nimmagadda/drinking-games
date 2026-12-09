@@ -59,6 +59,8 @@ export interface ViewSummary {
   toAct: Seat[];
   /** Per-seat score shown in the player strip and on the results screen (index = seat). Omit if no score. */
   scores?: (number | string)[];
+  /** Per-seat cumulative drink units this match (after pace scaling; water = 0). Fed into the night tally. */
+  drinks?: number[];
   /** Per-seat team index (0..5, see src/party/colors.ts) to tint the player strip. Omit if no teams. */
   teams?: number[];
   /** Short status line, e.g. "Round 2 of 5 · discuss!". */

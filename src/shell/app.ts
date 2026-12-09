@@ -1,6 +1,11 @@
 /** Screen flow: home (game shelf), game page, local setup, local matches, and entry points to online rooms. */
+import { loadNight, parseRules, saveNight } from '../drink/night';
+import { renderNightScreen } from '../drink/nightScreen';
+import { leaderboard } from '../drink/tally';
+import { levelBadge } from '../drink/ui';
 import { GAMES, getGame } from '../games/registry';
 import type { GameDef, PlayerInfo } from '../games/types';
+import { cleanText } from '../games/util';
 import { hostGame, joinGame, NetError, normalizeCode } from '../net';
 import { seatColor } from '../party/colors';
 import { closeAllModals, confirmDialog, openModal, type ModalHandle } from '../ui/dialog';
@@ -31,8 +36,12 @@ export class App {
     savePrefs(this.prefs);
   }
 
-  settingsFor(game: GameDef): unknown {
-    return game.settings.parse(this.prefs.settings[game.id] ?? game.settings.defaults);
+  settingsFor(game: GameDef): Record<string, unknown> {
+    const night = parseRules(loadNight());
+    const raw = this.prefs.settings[game.id] ?? game.settings.defaults;
+    const withNight = typeof raw === 'object' && raw !== null ? { ...(raw as Record<string, unknown>), night } : { night };
+    const parsed = game.settings.parse(withNight);
+    return typeof parsed === 'object' && parsed !== null ? { ...(parsed as Record<string, unknown>), night } : { night };
   }
 
   private stopAll(): void {
@@ -50,6 +59,12 @@ export class App {
   home(): void {
     this.stopAll();
     this.renderHome();
+  }
+
+  /** Open the "Tonight" setup & tally screen. */
+  openTonight(focus: 'setup' | 'tally' = 'setup'): void {
+    this.stopAll();
+    renderNightScreen(this.root, { focus, onDone: () => this.home() });
   }
 
   /** Replace whatever is running by an online room. */
@@ -101,6 +116,11 @@ export class App {
       card.style.setProperty('--ink', seatColor(i));
       return card;
     });
+    const night = loadNight();
+    const top = leaderboard()[0];
+    const crewText = night.crew.length === 0 ? 'No crew set' : `${night.crew.length} in crew`;
+    const topText = top && top.units > 0 ? `🏆 ${top.name} (${top.units} u)` : null;
+
     const screen = h(
       'div',
       { class: 'screen home' },
@@ -114,7 +134,20 @@ export class App {
         'div',
         { class: 'home-row' },
         this.nameField(),
-        h('button', { class: 'btn primary', text: 'Join a room', attrs: { type: 'button' }, on: { click: () => this.joinDialog() } }),
+        h('button', { class: 'btn primary', text: 'Join with a code', attrs: { type: 'button' }, on: { click: () => this.joinDialog() } }),
+      ),
+      h(
+        'div',
+        { class: 'home-actions' },
+        h('button', { class: 'btn', text: '🍻 Tonight', attrs: { type: 'button' }, on: { click: () => this.openTonight('setup') } }),
+        h('button', { class: 'btn', text: '🏆 Tally', attrs: { type: 'button' }, on: { click: () => this.openTonight('tally') } }),
+      ),
+      h(
+        'p',
+        { class: 'home-night-summary' },
+        levelBadge(night.level),
+        h('span', { text: crewText }),
+        topText ? h('span', { text: `· ${topText}` }) : null,
       ),
       GAMES.length ? h('div', { class: 'shelf' }, ...cards) : h('p', { class: 'hint', text: 'No games installed yet.' }),
       h('div', { class: 'home-row' }, mute, install),
@@ -160,26 +193,33 @@ export class App {
   }
 
   private localSetup(game: GameDef): void {
-    const me = displayName(this.prefs);
+    const night = loadNight();
+    const me = this.prefs.name.trim().slice(0, 16);
     const raw = this.prefs.seats[`${game.id}:pass`];
     const saved = Array.isArray(raw)
       ? raw.map((s): LocalSeatPref => ({
-          name: typeof s?.name === 'string' ? s.name.slice(0, 20) : '',
+          name: typeof s?.name === 'string' ? s.name.slice(0, 16) : '',
           kind: 'human',
         }))
       : null;
     const minSeats = Math.max(2, game.minPlayers);
-    let seats: LocalSeatPref[] =
-      saved && saved.length >= game.minPlayers && saved.length <= game.maxPlayers
-        ? saved.map((s) => ({ ...s }))
-        : Array.from({ length: minSeats }, (_, i) => ({ name: i === 0 ? me : '', kind: 'human' as const }));
-    seats[0] = { ...seats[0]!, name: me };
+    let seats: LocalSeatPref[];
+    if (night.crew.length > 0) {
+      const fromCrew = night.crew.slice(0, game.maxPlayers).map((name): LocalSeatPref => ({ name, kind: 'human' }));
+      while (fromCrew.length < minSeats) fromCrew.push({ name: '', kind: 'human' });
+      seats = fromCrew;
+    } else if (saved && saved.length >= minSeats && saved.length <= game.maxPlayers) {
+      seats = saved.map((s) => ({ ...s }));
+      if (!seats[0]!.name.trim() && me) seats[0]!.name = me;
+    } else {
+      seats = Array.from({ length: minSeats }, (_, i) => ({ name: i === 0 ? me : '', kind: 'human' as const }));
+    }
     const list = h('div', { class: 'seat-list' });
     const err = h('p', { class: 'error', attrs: { hidden: '', role: 'alert' } });
     const render = () => {
       list.replaceChildren(
         ...seats.map((s, i) => {
-          const name = h('input', { class: 'seat-name', attrs: { type: 'text', maxlength: '20', placeholder: `Player ${i + 1}`, 'aria-label': `Player ${i + 1} name` } });
+          const name = h('input', { class: 'seat-name', attrs: { type: 'text', maxlength: '16', placeholder: `Player ${i + 1}`, 'aria-label': `Player ${i + 1} name` } });
           name.value = s.name;
           name.addEventListener('input', () => (s.name = name.value));
           const del = h('button', { class: 'btn tiny', text: '✕', attrs: { type: 'button', 'aria-label': 'Remove player' }, on: { click: () => ((seats = seats.filter((x) => x !== s)), render()) } });
@@ -210,6 +250,16 @@ export class App {
           on: {
             click: () => {
               this.prefs.seats[`${game.id}:pass`] = seats.map((s) => ({ ...s }));
+              const crewSeen = new Set<string>();
+              const nextCrew: string[] = [];
+              for (const s of seats) {
+                const c = cleanText(s.name, 16);
+                if (c && !crewSeen.has(c)) {
+                  crewSeen.add(c);
+                  nextCrew.push(c);
+                }
+              }
+              if (nextCrew.length > 0) saveNight({ ...night, crew: nextCrew.slice(0, 16) });
               if (seats[0]!.name.trim()) this.prefs.name = seats[0]!.name.trim().slice(0, 20);
               this.save();
               m.close();
@@ -309,7 +359,7 @@ export class App {
   async hostOnline(game: GameDef): Promise<void> {
     const wait = this.busy('Opening a room…');
     try {
-      const session = await hostGame(displayName(this.prefs), game.id, this.settingsFor(game) as Record<string, unknown>);
+      const session = await hostGame(displayName(this.prefs), game.id, this.settingsFor(game));
       wait.close();
       this.enterRoom(new OnlineRoom(this, session, null));
     } catch (e) {

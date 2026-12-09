@@ -2,6 +2,7 @@
  * An online room, host or guest: lobby (game picker, seats, settings, chat + voice) and the match itself.
  * Host-authoritative: the host runs the MatchRunner, guests send actions and receive their own redacted view.
  */
+import { nightSummary, parseRules } from '../drink/night';
 import { GAMES, getGame } from '../games/registry';
 import type { GameDef, PartyView, PlayerInfo, Seat } from '../games/types';
 import { createVoice, shareLink, type GuestSession, type HostSession, type Lobby, type LobbySlot, type MatchStart, type SlotId, type Voice } from '../net';
@@ -149,7 +150,7 @@ export class OnlineRoom {
       sel.value = l.game;
       sel.addEventListener('change', () => {
         const g = getGame(sel.value);
-        if (g) host.setGame(g.id, this.app.settingsFor(g) as Record<string, unknown>);
+        if (g) host.setGame(g.id, this.app.settingsFor(g));
       });
       gameEl = h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Game' }), sel);
     } else {
@@ -157,6 +158,8 @@ export class OnlineRoom {
     }
 
     // Settings.
+    const lobbyRules = parseRules(l.settings.night);
+    const rulesNote = h('div', { class: 'lobby-night-sum', text: `Tonight: ${nightSummary(lobbyRules)}` });
     const settingsEl = h('div', { class: 'lobby-settings' });
     if (game) {
       settingsEl.append(
@@ -164,8 +167,10 @@ export class OnlineRoom {
           () => game.settings.parse(this.lobby.settings),
           (s) => {
             if (!this.host) return;
-            this.host.setSettings(s as Record<string, unknown>);
-            this.app.prefs.settings[game.id] = s;
+            const night = parseRules(this.lobby.settings.night);
+            const next = typeof s === 'object' && s !== null ? { ...(s as Record<string, unknown>), night } : { night };
+            this.host.setSettings(next);
+            this.app.prefs.settings[game.id] = next;
             this.app.save();
           },
           !this.host,
@@ -204,7 +209,7 @@ export class OnlineRoom {
         h('div', { class: 'room' }, h('span', { class: 'field-label', text: 'Room code' }), h('div', { class: 'room-code', text: code, attrs: { 'aria-label': `Room code ${code.split('').join(' ')}` } })),
         h('div', { class: 'room-btns' }, copyBtn, leave),
       ),
-      h('div', { class: 'lobby-grid' }, h('section', { class: 'panel' }, gameEl, h('h3', { class: 'sub', text: 'Settings' }), settingsEl, h('h3', { class: 'sub', text: 'Players' }), slotsEl), this.chat.el),
+      h('div', { class: 'lobby-grid' }, h('section', { class: 'panel' }, gameEl, rulesNote, h('h3', { class: 'sub', text: 'Settings' }), settingsEl, h('h3', { class: 'sub', text: 'Players' }), slotsEl), this.chat.el),
       actions,
     );
   }
@@ -270,7 +275,9 @@ export class OnlineRoom {
       kind: 'human',
     }));
     slots.forEach((s, i) => this.seatOfSlot.set(s.id, i));
-    const settings = game.settings.parse(host.lobby.settings);
+    const night = parseRules(host.lobby.settings.night);
+    const parsed = game.settings.parse(host.lobby.settings);
+    const settings = typeof parsed === 'object' && parsed !== null ? { ...(parsed as Record<string, unknown>), night } : { night };
     const runner = new MatchRunner(game, players, settings);
     this.runner = runner;
     // Each guest gets the shared public part plus only its own private part.

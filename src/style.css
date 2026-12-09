@@ -276,13 +276,16 @@ select option { background: var(--panel-solid); color: var(--text); }
 .curtain-card { max-width: 420px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 14px; padding: 28px 22px; border-radius: 28px; background: var(--panel-solid); border: 2px solid var(--border); box-shadow: var(--shadow); }
 .curtain-big { font-family: var(--font-display); font-size: 1.7rem; font-weight: 900; margin: 0; color: var(--text); }
 .result-text { font-size: 1.15rem; margin: 0 0 8px; color: var(--text); font-weight: 700; }
-.scoreboard { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sb-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.sb-caption { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; text-align: right; }
+.scoreboard { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sb-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 999px; background: rgba(255, 255, 255, .06); animation: slide-in .35s ease-out both; animation-delay: var(--d, 0ms); }
 .sb-row.won { background: rgba(255, 210, 63, .18); }
 .sb-row.me { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
 .sb-rank { width: 1.6em; text-align: center; font-weight: 900; color: var(--accent); }
 .sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .sb-score { font-weight: 900; font-variant-numeric: tabular-nums; }
+.sb-drinks { font-weight: 900; font-variant-numeric: tabular-nums; color: var(--accent); font-size: .9rem; }
 .sb-more { text-align: center; padding: 4px; }
 @keyframes slide-in { from { opacity: 0; transform: translateX(-14px); } }
 

@@ -4,6 +4,7 @@
  * the pass-the-phone curtain (pass & play with hidden info) and the results sheet. Keeps the screen awake.
  * It talks to a MatchSource: a local MatchRunner (pass & play / vs computer / host) or a guest's stream of views.
  */
+import { TallyTracker } from '../drink/tally';
 import type { GameDef, GameUI, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../games/types';
 import { avatar } from '../party/avatar';
 import { burstConfetti } from '../party/confetti';
@@ -64,6 +65,7 @@ export class MatchScreen {
   private lastToAct: string | null = null;
   private stripSig = '';
   private destroyed = false;
+  private tally: TallyTracker;
   private wake = new WakeLock();
   private keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && this.opts.chat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
@@ -118,6 +120,7 @@ export class MatchScreen {
       act: (a, seat) => this.act(a, seat),
       sound: (n) => sfx.play(n),
     });
+    this.tally = new TallyTracker(opts.players.map((p) => p.name));
     opts.source.onChange = () => this.refresh();
     window.addEventListener('keydown', this.keyHandler);
     void this.wake.acquire();
@@ -142,6 +145,16 @@ export class MatchScreen {
     const { game, localSeats, source } = this.opts;
     const sum = game.engine.summary(source.view(null).pub);
     const over = sum.outcome !== null;
+
+    if (!over && this.wasOver) {
+      // Rematch started.
+      this.results?.close();
+      this.results = null;
+      if (this.resultsTimer) clearTimeout(this.resultsTimer);
+      this.revealedFor = null;
+      this.tally.reset();
+    }
+    this.tally.update(sum.drinks);
 
     // Whose eyes are on the device.
     let viewer: Seat | null;
@@ -176,13 +189,6 @@ export class MatchScreen {
     this.lastToAct = toActKey;
 
     if (over && !this.wasOver) this.finish(sum);
-    if (!over && this.wasOver) {
-      // Rematch started.
-      this.results?.close();
-      this.results = null;
-      if (this.resultsTimer) clearTimeout(this.resultsTimer);
-      this.revealedFor = null;
-    }
     this.wasOver = over;
   }
 
@@ -243,10 +249,10 @@ export class MatchScreen {
     const shared = this.passMode;
     sfx.play(outcome.winners.length === 0 ? 'turn' : iWon || shared ? 'win' : 'lose');
     if (iWon || shared) burstConfetti(this.el);
-    this.resultsTimer = setTimeout(() => this.showResults(outcome, sum.scores), 1400);
+    this.resultsTimer = setTimeout(() => this.showResults(outcome, sum.scores, sum.drinks), 1400);
   }
 
-  private showResults(outcome: Outcome, scores?: (number | string)[]): void {
+  private showResults(outcome: Outcome, scores?: (number | string)[], drinks?: number[]): void {
     if (this.destroyed) return;
     const { players, localSeats } = this.opts;
     let title: string;
@@ -257,7 +263,7 @@ export class MatchScreen {
       const w = players[outcome.winners[0]!]!;
       title = localSeats.length === 1 && localSeats[0] === w.seat ? 'You win!' : `${w.name} wins!`;
     }
-    const board = scores ? scoreboard(players, scores, outcome.winners, localSeats) : null;
+    const board = scores || drinks ? scoreboard(players, scores, drinks, outcome.winners, localSeats) : null;
     const buttons = this.opts.resultButtons();
     this.results = openModal({
       title,
@@ -305,28 +311,37 @@ export class MatchScreen {
   }
 }
 
-/** Ranked list of players by score (numbers high to low; strings keep seat order). */
-function scoreboard(players: PlayerInfo[], scores: (number | string)[], winners: Seat[], local: Seat[]): HTMLElement {
+/** Ranked list of players by score (or drinks this game when scores are absent). */
+function scoreboard(players: PlayerInfo[], scores: (number | string)[] | undefined, drinks: number[] | undefined, winners: Seat[], local: Seat[]): HTMLElement {
   const order = players.map((p) => p.seat);
-  if (scores.every((s) => typeof s === 'number')) order.sort((a, b) => (scores[b] as number) - (scores[a] as number) || a - b);
+  if (scores && scores.every((s) => typeof s === 'number')) order.sort((a, b) => (scores[b] as number) - (scores[a] as number) || a - b);
+  else if (!scores && drinks) order.sort((a, b) => (drinks[b] ?? 0) - (drinks[a] ?? 0) || a - b);
   const top = order.slice(0, 30);
   return h(
-    'ol',
-    { class: 'scoreboard' },
-    ...top.map((seat, i) => {
-      const p = players[seat]!;
-      const row = h(
-        'li',
-        { class: `sb-row${winners.includes(seat) ? ' won' : ''}${local.length === 1 && local[0] === seat ? ' me' : ''}` },
-        h('span', { class: 'sb-rank', text: String(i + 1) }),
-        avatar(p.name, seat, 'sm'),
-        h('span', { class: 'sb-name', text: p.name }),
-        h('span', { class: 'sb-score', text: String(scores[seat] ?? '') }),
-      );
-      row.style.setProperty('--d', `${Math.min(i, 12) * 60}ms`);
-      return row;
-    }),
-    players.length > top.length ? h('li', { class: 'sb-more dim', text: `+ ${players.length - top.length} more` }) : null,
+    'div',
+    { class: 'sb-wrap' },
+    drinks ? h('div', { class: 'sb-caption dim', text: scores ? 'Score · Drinks this game' : 'Drinks this game' }) : null,
+    h(
+      'ol',
+      { class: 'scoreboard' },
+      ...top.map((seat, i) => {
+        const p = players[seat]!;
+        const sc = scores?.[seat];
+        const dr = drinks?.[seat];
+        const row = h(
+          'li',
+          { class: `sb-row${winners.includes(seat) ? ' won' : ''}${local.length === 1 && local[0] === seat ? ' me' : ''}` },
+          h('span', { class: 'sb-rank', text: String(i + 1) }),
+          avatar(p.name, seat, 'sm'),
+          h('span', { class: 'sb-name', text: p.name }),
+          sc !== undefined ? h('span', { class: 'sb-score', text: String(sc) }) : null,
+          dr !== undefined ? h('span', { class: 'sb-drinks', text: `${dr} 🍺`, attrs: { title: 'Drinks this game' } }) : null,
+        );
+        row.style.setProperty('--d', `${Math.min(i, 12) * 60}ms`);
+        return row;
+      }),
+      players.length > top.length ? h('li', { class: 'sb-more dim', text: `+ ${players.length - top.length} more` }) : null,
+    ),
   );
 }
 
