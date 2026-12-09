@@ -1,14 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#2a1260"/>
-  <circle cx="96" cy="110" r="14" fill="#2de2e6"/>
-  <circle cx="420" cy="96" r="12" fill="#8bf35b"/>
-  <circle cx="440" cy="400" r="14" fill="#ff8a3d"/>
-  <circle cx="80" cy="410" r="11" fill="#a98bff"/>
-  <rect x="380" y="200" width="26" height="12" rx="4" fill="#ffd23f" transform="rotate(30 393 206)"/>
-  <rect x="100" y="250" width="26" height="12" rx="4" fill="#ff4fa3" transform="rotate(-25 113 256)"/>
-  <path d="M150 176 h212 a40 40 0 0 1 40 40 v92 a40 40 0 0 1 -40 40 h-90 l-64 56 v-56 h-58 a40 40 0 0 1 -40 -40 v-92 a40 40 0 0 1 40 -40z" fill="#ff4fa3" stroke="#1b1035" stroke-width="14" stroke-linejoin="round"/>
-  <circle cx="200" cy="262" r="20" fill="#1b1035"/>
-  <circle cx="256" cy="262" r="20" fill="#1b1035"/>
-  <circle cx="312" cy="262" r="20" fill="#1b1035"/>
-  <path d="M332 120 l18 -46 l18 46 l46 18 l-46 18 l-18 46 l-18 -46 l-46 -18z" fill="#ffd23f" stroke="#1b1035" stroke-width="10" stroke-linejoin="round"/>
+  <rect width="512" height="512" rx="112" fill="#1a1426"/>
+  <circle cx="96" cy="112" r="12" fill="#ffb627" opacity=".75"/>
+  <circle cx="422" cy="108" r="10" fill="#b8ff3c" opacity=".75"/>
+  <circle cx="430" cy="404" r="13" fill="#ff2e93" opacity=".7"/>
+  <circle cx="88" cy="396" r="11" fill="#4fd1c5" opacity=".7"/>
+  <!-- Left beer mug tilted right -->
+  <g transform="translate(185 270) rotate(14)">
+    <path d="M-86 -45 h-24 a22 22 0 0 0 -22 22 v66 a22 22 0 0 0 22 22 h24" fill="none" stroke="#120d1c" stroke-width="26" stroke-linecap="round"/>
+    <path d="M-86 -45 h-24 a22 22 0 0 0 -22 22 v66 a22 22 0 0 0 22 22 h24" fill="none" stroke="#fff4d6" stroke-width="12" stroke-linecap="round"/>
+    <rect x="-86" y="-88" width="144" height="206" rx="26" fill="#ffb627" stroke="#120d1c" stroke-width="14"/>
+    <path d="M-54 -40 v126 M-14 -40 v126 M26 -40 v126" stroke="#d98700" stroke-width="12" stroke-linecap="round" opacity=".55"/>
+    <path d="M-92 -78 c-10 -34 20 -58 50 -44 c14 -26 56 -26 70 0 c30 -14 58 10 48 44 c10 22 -8 42 -28 36 c-14 14 -38 14 -52 0 c-14 14 -38 14 -52 0 c-20 6 -46 -12 -36 -36z" fill="#fff8e7" stroke="#120d1c" stroke-width="13" stroke-linejoin="round"/>
+  </g>
+  <!-- Right beer mug tilted left -->
+  <g transform="translate(330 276) rotate(-14)">
+    <path d="M58 -45 h24 a22 22 0 0 1 22 22 v66 a22 22 0 0 1 -22 22 h-24" fill="none" stroke="#120d1c" stroke-width="26" stroke-linecap="round"/>
+    <path d="M58 -45 h24 a22 22 0 0 1 22 22 v66 a22 22 0 0 1 -22 22 h-24" fill="none" stroke="#fff4d6" stroke-width="12" stroke-linecap="round"/>
+    <rect x="-86" y="-88" width="144" height="206" rx="26" fill="#ff9f1c" stroke="#120d1c" stroke-width="14"/>
+    <path d="M-54 -40 v126 M-14 -40 v126 M26 -40 v126" stroke="#c96e00" stroke-width="12" stroke-linecap="round" opacity=".55"/>
+    <path d="M-92 -78 c-10 -34 20 -58 50 -44 c14 -26 56 -26 70 0 c30 -14 58 10 48 44 c10 22 -8 42 -28 36 c-14 14 -38 14 -52 0 c-14 14 -38 14 -52 0 c-20 6 -46 -12 -36 -36z" fill="#fff8e7" stroke="#120d1c" stroke-width="13" stroke-linejoin="round"/>
+  </g>
+  <!-- Clink spark -->
+  <path d="M256 64 l10 28 l28 10 l-28 10 l-10 28 l-10 -28 l-28 -10 l28 -10z" fill="#b8ff3c" stroke="#120d1c" stroke-width="10" stroke-linejoin="round"/>
 </svg>

@@ -1,5 +1,5 @@
 {
-  "name": "party-games",
+  "name": "drinking-games",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -17,7 +17,6 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "nostr-tools": "2.26.1",
     "peerjs": "1.5.5"
   }
 }

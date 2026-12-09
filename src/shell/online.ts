@@ -4,7 +4,7 @@
  */
 import { GAMES, getGame } from '../games/registry';
 import type { GameDef, PartyView, PlayerInfo, Seat } from '../games/types';
-import { BOT_LEVELS, createVoice, shareLink, type BotLevel, type GuestSession, type HostSession, type Lobby, type LobbySlot, type MatchStart, type SlotId, type Voice } from '../net';
+import { createVoice, shareLink, type GuestSession, type HostSession, type Lobby, type LobbySlot, type MatchStart, type SlotId, type Voice } from '../net';
 import { seatColor } from '../party/colors';
 import { ChatPanel } from '../ui/chat';
 import { closeAllModals, confirmDialog } from '../ui/dialog';
@@ -23,8 +23,7 @@ export function seatPlan(l: Lobby): LobbySlot[] {
 export function canStart(l: Lobby, game: GameDef | undefined): { ok: boolean; why: string } {
   if (!game) return { ok: false, why: 'Unknown game' };
   const filled = seatPlan(l);
-  if (filled.length < game.minPlayers) return { ok: false, why: `Needs at least ${game.minPlayers} players: share the invite link${game.engine.bot ? ' or add a bot' : ''}` };
-  if (!game.engine.bot && filled.some((s) => s.kind === 'bot')) return { ok: false, why: `${game.name} has no computer players: remove the bots` };
+  if (filled.length < game.minPlayers) return { ok: false, why: `Needs at least ${game.minPlayers} players: share the invite link` };
   if (filled.length > game.maxPlayers) return { ok: false, why: `${game.name} is for at most ${game.maxPlayers} players: remove someone` };
   if (filled.some((s) => s.kind === 'guest' && !s.ready)) return { ok: false, why: 'Waiting for everyone to be ready…' };
   return { ok: true, why: '' };
@@ -66,8 +65,8 @@ export class OnlineRoom {
         const seat = this.seatOfSlot.get(slot);
         if (seat === undefined || !this.runner || this.runner.over) return;
         const name = this.runner.players[seat]?.name ?? 'A player';
-        const how = this.runner.leave(seat);
-        toast(how === 'bot' ? `${name} disconnected: a bot takes over` : `${name} disconnected`, { color: seatColor(seat) });
+        this.runner.leave(seat);
+        toast(`${name} disconnected`, { color: seatColor(seat) });
       };
     }
     if (guest) {
@@ -215,7 +214,6 @@ export class OnlineRoom {
     card.style.setProperty('--ink', seat >= 0 ? seatColor(seat) : '#999');
     const badges: (HTMLElement | null)[] = [];
     if (s.kind === 'host') badges.push(h('span', { class: 'tag', text: 'Host' }));
-    if (s.kind === 'bot') badges.push(h('span', { class: 'tag', text: `Bot · ${s.botLevel ?? 'normal'}` }));
     if (s.kind === 'guest') badges.push(h('span', { class: `tag ${s.ready ? 'ok' : 'wait'}`, text: s.ready ? 'Ready' : 'Not ready' }));
     if (s.rtt !== undefined) badges.push(h('span', { class: 'tag dim', text: `${s.rtt} ms` }));
     if (s.voiceId) badges.push(h('span', { class: 'tag voice', text: '🎤', attrs: { title: 'In voice chat' } }));
@@ -223,30 +221,21 @@ export class OnlineRoom {
     card.append(h('i', { class: 'ink-dot' }), h('div', { class: 'slot-body' }, h('div', { class: 'slot-name', text: title }), h('div', { class: 'slot-tags' }, ...badges)));
 
     const host = this.host;
-    if (host && s.id !== 0) {
+    if (host && s.id !== 0 && s.kind === 'guest') {
       const ctl = h('div', { class: 'slot-ctl' });
-      if (s.kind === 'empty') {
-        if (this.game?.engine.bot) ctl.append(h('button', { class: 'btn tiny', text: '+ Bot', attrs: { type: 'button' }, on: { click: () => host.setSlot(s.id, 'bot', 'normal') } }));
-      } else if (s.kind === 'bot') {
-        const sel = h('select', { class: 'tiny-select', attrs: { 'aria-label': 'Bot level' } }, ...BOT_LEVELS.map((lvl) => h('option', { text: lvl, attrs: { value: lvl } })));
-        sel.value = s.botLevel ?? 'normal';
-        sel.addEventListener('change', () => host.setSlot(s.id, 'bot', sel.value as BotLevel));
-        ctl.append(sel, h('button', { class: 'btn tiny', text: 'Remove', attrs: { type: 'button' }, on: { click: () => host.setSlot(s.id, 'empty') } }));
-      } else if (s.kind === 'guest') {
-        ctl.append(
-          h('button', {
-            class: 'btn tiny danger',
-            text: 'Kick',
-            attrs: { type: 'button' },
-            on: {
-              click: () =>
-                void confirmDialog({ title: `Remove ${s.name}?`, ok: 'Remove', cancel: 'Cancel', danger: true }).then((y) => {
-                  if (y) host.kick(s.id);
-                }),
-            },
-          }),
-        );
-      }
+      ctl.append(
+        h('button', {
+          class: 'btn tiny danger',
+          text: 'Kick',
+          attrs: { type: 'button' },
+          on: {
+            click: () =>
+              void confirmDialog({ title: `Remove ${s.name}?`, ok: 'Remove', cancel: 'Cancel', danger: true }).then((y) => {
+                if (y) host.kick(s.id);
+              }),
+          },
+        }),
+      );
       card.append(ctl);
     } else if (s.kind === 'empty') {
       card.append(h('div', { class: 'slot-ctl dim', text: 'Waiting…' }));
@@ -278,8 +267,7 @@ export class OnlineRoom {
     const players: PlayerInfo[] = slots.map((s, i) => ({
       seat: i,
       name: s.name || `Player ${i + 1}`,
-      kind: s.kind === 'bot' ? 'bot' : 'human',
-      botLevel: s.kind === 'bot' ? (s.botLevel ?? 'normal') : undefined,
+      kind: 'human',
     }));
     slots.forEach((s, i) => this.seatOfSlot.set(s.id, i));
     const settings = game.settings.parse(host.lobby.settings);

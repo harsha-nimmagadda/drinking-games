@@ -1,23 +1,19 @@
-/** Screen flow: home (game shelf), game page, local setup, local matches, and entry points to online / big rooms. */
+/** Screen flow: home (game shelf), game page, local setup, local matches, and entry points to online rooms. */
 import { GAMES, getGame } from '../games/registry';
-import type { GameDef, PlayerInfo, PlayMode } from '../games/types';
-import { BOT_LEVELS, hostGame, joinGame, NetError, normalizeCode, type BotLevel } from '../net';
+import type { GameDef, PlayerInfo } from '../games/types';
+import { hostGame, joinGame, NetError, normalizeCode } from '../net';
 import { seatColor } from '../party/colors';
 import { closeAllModals, confirmDialog, openModal, type ModalHandle } from '../ui/dialog';
 import { h } from '../ui/dom';
 import { Installer } from '../ui/install';
 import { clearToasts } from '../ui/toast';
-import { bigRoomScreen } from './big/room';
-import type { Invite } from './big/proto';
 import { MatchScreen, runnerSource } from './matchScreen';
 import { OnlineRoom } from './online';
 import { displayName, loadPrefs, savePrefs, type LocalSeatPref, type Prefs } from './prefs';
 import { MatchRunner } from './runner';
 import { sfx } from './sfx';
 
-const LEVEL_TEXT: Record<BotLevel, string> = { easy: 'Easy bot', normal: 'Normal bot', hard: 'Hard bot' };
-
-/** Anything that owns network resources and must be torn down when leaving (online room, big room). */
+/** Anything that owns network resources and must be torn down when leaving (online room). */
 export interface Disposable {
   dispose(): void;
 }
@@ -56,7 +52,7 @@ export class App {
     this.renderHome();
   }
 
-  /** Replace whatever is running by a room (online or big). */
+  /** Replace whatever is running by an online room. */
   setRoom(room: Disposable): void {
     this.stopAll();
     this.room = room;
@@ -98,7 +94,6 @@ export class App {
           'span',
           { class: 'card-badges' },
           h('span', { class: 'badge players', text: `👥 ${playersText(g)}` }),
-          g.bigRoomMax ? h('span', { class: 'badge big', text: `Big room ${g.bigRoomMax}` }) : null,
           g.passAndPlay ? h('span', { class: 'badge one', text: 'One phone' }) : null,
         ),
       );
@@ -112,15 +107,14 @@ export class App {
       h(
         'header',
         { class: 'home-head' },
-        h('h1', { class: 'logo' }, h('span', { class: 'logo-a', text: 'Party' }), ' ', h('span', { class: 'logo-b', text: 'Games' })),
-        h('p', { class: 'tagline', text: 'No TV needed: everyone plays on their own phone. Online rooms, big rooms for a crowd, or one phone passed around.' }),
+        h('h1', { class: 'logo' }, h('span', { class: 'logo-a', text: 'Bottoms' }), ' ', h('span', { class: 'logo-b', text: 'Up' })),
+        h('p', { class: 'tagline', text: 'Drinking games for the whole crew' }),
       ),
       h(
         'div',
         { class: 'home-row' },
         this.nameField(),
         h('button', { class: 'btn primary', text: 'Join a room', attrs: { type: 'button' }, on: { click: () => this.joinDialog() } }),
-        h('button', { class: 'btn', text: 'Join a big room', attrs: { type: 'button' }, on: { click: () => this.openBig() } }),
       ),
       GAMES.length ? h('div', { class: 'shelf' }, ...cards) : h('p', { class: 'hint', text: 'No games installed yet.' }),
       h('div', { class: 'home-row' }, mute, install),
@@ -148,10 +142,8 @@ export class App {
     renderSettings();
     const big = (text: string, sub: string, onClick: () => void, cls = '') =>
       h('button', { class: `btn big ${cls}`, attrs: { type: 'button' }, on: { click: onClick } }, h('span', { class: 'big-main', text }), h('span', { class: 'big-sub', text: sub }));
-    const modes: HTMLElement[] = [big('Online room', `${game.minPlayers}–${game.maxPlayers} players, each on their own phone`, () => void this.hostOnline(game), 'primary')];
-    if (game.bigRoomMax) modes.push(big('Big room', `Up to ${game.bigRoomMax} players over a peer-to-peer mesh`, () => this.openBig(game)));
-    if (game.passAndPlay) modes.push(big('Pass & play', `${game.minPlayers}–${game.maxPlayers} players sharing this phone`, () => this.localSetup(game, 'pass')));
-    if (game.engine.bot) modes.push(big('Play vs computer', 'You against bots', () => this.localSetup(game, 'bots')));
+    const modes: HTMLElement[] = [big("Everyone's phone", 'Room code or invite link, with chat + voice', () => void this.hostOnline(game), 'primary')];
+    if (game.passAndPlay) modes.push(big('One phone on the table', 'Pass it round or put it in the middle', () => this.localSetup(game)));
     const screen = h(
       'div',
       { class: 'screen gamepage' },
@@ -167,52 +159,34 @@ export class App {
     this.root.replaceChildren(screen);
   }
 
-  private localSetup(game: GameDef, mode: 'bots' | 'pass'): void {
+  private localSetup(game: GameDef): void {
     const me = displayName(this.prefs);
-    const hasBots = !!game.engine.bot;
-    const raw = this.prefs.seats[`${game.id}:${mode}`];
+    const raw = this.prefs.seats[`${game.id}:pass`];
     const saved = Array.isArray(raw)
       ? raw.map((s): LocalSeatPref => ({
           name: typeof s?.name === 'string' ? s.name.slice(0, 20) : '',
-          kind: s?.kind === 'human' || (hasBots && (BOT_LEVELS as string[]).includes(s?.kind)) ? s.kind : mode === 'bots' ? 'normal' : 'human',
+          kind: 'human',
         }))
       : null;
     const minSeats = Math.max(2, game.minPlayers);
     let seats: LocalSeatPref[] =
       saved && saved.length >= game.minPlayers && saved.length <= game.maxPlayers
         ? saved.map((s) => ({ ...s }))
-        : mode === 'bots'
-          ? [{ name: me, kind: 'human' }, ...Array.from({ length: Math.max(1, game.minPlayers - 1) }, () => ({ name: '', kind: 'normal' as const }))]
-          : Array.from({ length: minSeats }, (_, i) => ({ name: i === 0 ? me : '', kind: 'human' as const }));
-    seats[0] = { ...seats[0]!, name: seats[0]!.kind === 'human' ? me : seats[0]!.name };
+        : Array.from({ length: minSeats }, (_, i) => ({ name: i === 0 ? me : '', kind: 'human' as const }));
+    seats[0] = { ...seats[0]!, name: me };
     const list = h('div', { class: 'seat-list' });
     const err = h('p', { class: 'error', attrs: { hidden: '', role: 'alert' } });
     const render = () => {
       list.replaceChildren(
         ...seats.map((s, i) => {
-          const name = h('input', { class: 'seat-name', attrs: { type: 'text', maxlength: '20', placeholder: s.kind === 'human' ? `Player ${i + 1}` : `Bot ${i + 1}`, 'aria-label': `Player ${i + 1} name` } });
+          const name = h('input', { class: 'seat-name', attrs: { type: 'text', maxlength: '20', placeholder: `Player ${i + 1}`, 'aria-label': `Player ${i + 1} name` } });
           name.value = s.name;
           name.addEventListener('input', () => (s.name = name.value));
-          let kind: HTMLElement | null = null;
-          if (hasBots) {
-            const sel = h(
-              'select',
-              { class: 'seat-kind', attrs: { 'aria-label': `Player ${i + 1} kind` } },
-              h('option', { text: 'Human', attrs: { value: 'human' } }),
-              ...BOT_LEVELS.map((l) => h('option', { text: LEVEL_TEXT[l], attrs: { value: l } })),
-            );
-            sel.value = s.kind;
-            sel.addEventListener('change', () => {
-              s.kind = sel.value as LocalSeatPref['kind'];
-              render();
-            });
-            kind = sel;
-          }
           const del = h('button', { class: 'btn tiny', text: '✕', attrs: { type: 'button', 'aria-label': 'Remove player' }, on: { click: () => ((seats = seats.filter((x) => x !== s)), render()) } });
           del.disabled = seats.length <= minSeats;
           const dot = h('i', { class: 'ink-dot' });
           dot.style.background = seatColor(i);
-          return h('div', { class: `seat${hasBots ? '' : ' no-kind'}` }, dot, name, kind, del);
+          return h('div', { class: 'seat no-kind' }, dot, name, del);
         }),
       );
       add.disabled = seats.length >= game.maxPlayers;
@@ -221,11 +195,11 @@ export class App {
       class: 'btn small',
       text: '+ Add player',
       attrs: { type: 'button' },
-      on: { click: () => (seats.push({ name: '', kind: mode === 'bots' ? 'normal' : 'human' }), render()) },
+      on: { click: () => (seats.push({ name: '', kind: 'human' }), render()) },
     });
     render();
     const m: ModalHandle = openModal({
-      title: mode === 'bots' ? 'Play vs computer' : 'Pass & play',
+      title: 'One phone on the table',
       variant: 'small',
       body: [h('p', { class: 'dim', text: game.settings.summary(this.settingsFor(game)) }), list, add, err],
       footer: [
@@ -235,16 +209,11 @@ export class App {
           attrs: { type: 'button' },
           on: {
             click: () => {
-              if (!seats.some((s) => s.kind === 'human')) {
-                err.textContent = 'Someone has to play! Make at least one seat Human.';
-                err.hidden = false;
-                return;
-              }
-              this.prefs.seats[`${game.id}:${mode}`] = seats.map((s) => ({ ...s }));
-              if (seats[0]!.kind === 'human' && seats[0]!.name.trim()) this.prefs.name = seats[0]!.name.trim().slice(0, 20);
+              this.prefs.seats[`${game.id}:pass`] = seats.map((s) => ({ ...s }));
+              if (seats[0]!.name.trim()) this.prefs.name = seats[0]!.name.trim().slice(0, 20);
               this.save();
               m.close();
-              this.startLocal(game, seats, mode);
+              this.startLocal(game, seats);
             },
           },
         }),
@@ -252,26 +221,26 @@ export class App {
     });
   }
 
-  startLocal(game: GameDef, seats: LocalSeatPref[], mode: PlayMode): void {
+  startLocal(game: GameDef, seats: LocalSeatPref[]): void {
     this.stopAll();
     const used = new Set<string>();
     const players: PlayerInfo[] = seats.map((s, i) => {
-      let name = s.name.trim().slice(0, 20) || (s.kind === 'human' ? `Player ${i + 1}` : `Bot ${i + 1}`);
+      let name = s.name.trim().slice(0, 20) || `Player ${i + 1}`;
       while (used.has(name)) name = `${name.slice(0, 18)} ${i + 1}`;
       used.add(name);
-      return { seat: i, name, kind: s.kind === 'human' ? 'human' : 'bot', botLevel: s.kind === 'human' ? undefined : s.kind };
+      return { seat: i, name, kind: 'human' };
     });
     const settings = this.settingsFor(game);
-    const runner = new MatchRunner(game, players, settings, { mode });
+    const runner = new MatchRunner(game, players, settings, { mode: 'pass' });
     this.runner = runner;
-    const localSeats = players.filter((p) => p.kind === 'human').map((p) => p.seat);
+    const localSeats = players.map((p) => p.seat);
     this.match = new MatchScreen({
       root: this.root,
       game,
       players,
       settings,
       localSeats,
-      mode,
+      mode: 'pass',
       source: runnerSource(runner),
       onBack: () => {
         if (runner.over) return this.gamePage(game);
@@ -370,14 +339,6 @@ export class App {
   private enterRoom(room: OnlineRoom): void {
     this.setRoom(room);
     room.showLobby();
-  }
-
-  // ---- big rooms ----------------------------------------------------------------------------
-
-  /** Create / join screen for big rooms (optionally preselecting `game`, or joining `invite` right away). */
-  openBig(game?: GameDef, invite?: Invite): void {
-    this.stopAll();
-    this.root.replaceChildren(bigRoomScreen(this, game, invite));
   }
 }
 

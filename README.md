@@ -1,34 +1,37 @@
-# Party Games
+# Bottoms Up
 
-Party games with no TV or shared screen: every player uses their own phone. Word games, drawing games, bluffing and
-spy games, all original names and content.
+Drinking games for the whole crew (2–16 players), built for adults of legal drinking age. Know your limits, look after your mates, and never drink and drive.
 
-- **Online room**: up to 16 phones in a peer-to-peer room (room code or invite link), with text chat and voice.
-- **Big room**: up to 100 players over a peer-to-peer gossip mesh (no server: phones find each other through public
-  WebTorrent trackers and Nostr relays), for the games that scale.
-- **Pass & play**: one phone passed around, for the games that support it.
+Play in either mode:
+
+- **One phone on the table** (`pass`): pass it round or put it in the middle of the table. Most games use a shared screen with big, table-readable cards; secret votes use a pass-the-phone curtain.
+- **Everyone's phone** (`online`): peer-to-peer room via PeerJS (6-letter room code or invite link), with text chat and voice.
 
 ## Games
 
-- **Word & guessing:** Clue Grid (two crews, one word map; with bots), Mind Dial (place a clue on a spectrum),
-  Sketch Rush (live draw-and-guess), Forbidden Words (describe it without the banned words), Act It Out (charades),
-  On Your Head (phone on your forehead, tilt to answer), One Clue (co-op one-word clues).
-- **Creative & comedy:** Punchline Duel (funny answers head to head), Big Fat Fib (bluffing trivia),
-  Doodle Telephone (draw/guess chains), Fill the Blank (the judge picks the funniest card).
-- **Bluffing & deduction:** Undercover (find the spy), Blend In (find who doesn't know the word), Werewolf.
+All names, rule wording, and content are original.
 
-Family-friendly by default; comedy and word games have an 18+ toggle for the host.
+- **Drink or Dare**: Truth or dare; refuse and drink the card's penalty.
+- **Never Have I Ever**: Prompt around the circle; everyone who has done it drinks.
+- **Most Likely To**: Secret vote on who's most likely to…; most votes drinks.
+- **Ring of Rules**: Draw from a virtual deck around the circle; every rank is a rule; last king finishes the cup.
+- **Bus Ride**: Four guessing rounds, then a pyramid where you hand out drinks; most cards left rides the bus.
+- **Spin & Sip**: Spin a wheel, bottle, or shot-glass roulette that decides who drinks what.
+- **Sip Dice**: Roll two dice; combos give or hand out drinks while a Boss role passes around.
+- **Power Hour**: A sip every minute for an hour (or 30 / 100) with chimes and twist cards.
+- **Quick Fire**: Hot-potato bomb, buzz counting, categories, and reflex mini-games; loser drinks.
+
+Filter the night by level (**Chill**, **Rowdy**, **Wasted**, **Dirty**), pace (**light**, **normal**, **heavy**), shots on/off, water breaks, and custom **nope** categories. Every drink prompt lets you swap for water.
 
 Installable as an app (PWA) and works offline after the first visit (pass & play).
 
-Built with Vite + TypeScript, no framework, Web Audio, PeerJS (star rooms) and WebRTC data channels (big rooms).
-See [PLAN.md](PLAN.md) for the architecture, the game contract and the checklist for adding a game.
+Built with Vite + TypeScript (no framework), Web Audio, and PeerJS. See [PLAN.md](PLAN.md) for the architecture, the drink kit, and the game contract.
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev      # dev server (also on your LAN, for phones)
+npm run dev      # dev server on port 5230 (also on your LAN, for phones)
 npm test         # unit tests (Vitest)
 npm run build    # type-check + static build into dist/
 ```

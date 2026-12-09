@@ -1,15 +1,13 @@
 import './style.css';
 import { codeFromHash } from './net';
 import { App } from './shell/app';
-import { handleBigInvite } from './shell/big/room';
 
 const root = document.getElementById('ui')!;
 const app = new App(root);
 app.home();
 
-/** Invite links look like .../#join=ABC123 (online room) or .../#big=<roomId>[&k=pw] (big room). */
+/** Invite links look like .../#join=ABC123 (online room). */
 function handleHash(): void {
-  if (handleBigInvite(app)) return;
   const code = codeFromHash(location.hash);
   if (!code) return;
   history.replaceState(null, '', location.pathname + location.search);

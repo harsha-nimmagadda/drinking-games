@@ -16,7 +16,7 @@ export interface Prefs {
   seats: Record<string, LocalSeatPref[]>;
 }
 
-const KEY = 'pg.prefs.v1';
+const KEY = 'bu.prefs.v1';
 
 export function loadPrefs(): Prefs {
   const d: Prefs = { name: '', settings: {}, seats: {} };

@@ -1,26 +1,25 @@
 /**
- * GAME CONTRACT for Party Games. Every game lives in src/games/<id>/ and default-exports a GameDef from
+ * GAME CONTRACT for Bottoms Up. Every game lives in src/games/<id>/ and default-exports a GameDef from
  * src/games/<id>/index.ts. The registry (src/games/registry.ts) discovers games automatically: adding a game never
- * touches shared files. src/games/undercover/ is the reference implementation: copy it.
+ * touches shared files. src/games/drink-or-dare/ is the reference implementation: copy it.
  *
- * Model: host-authoritative, every player on their own phone (no shared TV).
+ * Model: host-authoritative, 2-16 players (one phone on the table or everyone's phone online).
  *  - The ENGINE is pure and deterministic: (state, seat, action, now) -> new state. No DOM, no Math.random
  *    (use the seeded rng in src/games/rng.ts and keep its state in your game state), no Date.now() (use `now`).
- *    It runs on the host (online / big room) or locally (pass & play, vs computer). Guests never run it.
+ *    It runs on the host (online) or locally (pass & play). Guests never run it.
  *  - VIEWS ARE SPLIT in two:
  *      publicView(s)        -> P   what EVERYONE may see (scores, phase, prompt, who voted, timers...).
- *      privateView(s, seat) -> Q   small per-seat secrets (your role, your secret word, your hand of card ids,
- *                                  your own drawing-chain item...). null when the seat has no secret right now.
+ *      privateView(s, seat) -> Q   small per-seat secrets (your secret votes before reveal...). null when the
+ *                                  seat has no secret right now.
  *    A UI always receives `{ pub, priv }` (PartyView). Spectators and the end-of-match screen get `priv: null`,
- *    so once the match is over publicView must REVEAL everything relevant (roles, the location, answers...).
+ *    so once the match is over publicView must REVEAL everything relevant.
  *    Both parts travel as JSON and are validated with parseView on arrival.
  *  - The UI renders a view and turns taps into actions. It never mutates state.
  *
  * SIZE BUDGETS (JSON.stringify length; tests should check them at the game's max player count):
- *  - publicView  <= 24 KB at bigRoomMax (or maxPlayers). Big rooms flood it over a gossip mesh with a 48 KB cap.
- *  - privateView <= 300 bytes in big rooms (it is encrypted per player and many are packed into one mesh state),
- *                <= 4 KB in star rooms (sent to each guest separately).
- *  - an action   <= 4 KB (drawings are the big ones: see src/party/draw.ts, a typical sketch is ~2-6 KB).
+ *  - publicView  <= 24 KB at maxPlayers
+ *  - privateView <= 4 KB
+ *  - an action   <= 4 KB
  *
  * FREE TEXT from players (answers, clues, guesses, names) is untrusted: clean it in parseAction with cleanText()
  * from src/games/util.ts (strips control chars, caps length) and render it with textContent only (never innerHTML).
@@ -105,10 +104,8 @@ export interface GameEngine<S, A, P, Q, St> {
   /** Summary of the PUBLIC view (so guests, spectators and the host all agree). */
   summary(pub: P): ViewSummary;
   /**
-   * Optional: `seat` left for good (online guest disconnected, big-room player went silent). Return a new state that
+   * Optional: `seat` left for good (online guest disconnected). Return a new state that
    * skips that seat (e.g. drop them from votes so the round does not wait for them), or null for no change.
-   * If absent: a bot takes over when the game has bots, otherwise the seat simply stays (and may stall the round
-   * until a timer runs out), so timed games should always have timers.
    */
   leave?(s: S, seat: Seat, now: number): S | null;
   /**
@@ -121,14 +118,14 @@ export interface GameEngine<S, A, P, Q, St> {
 }
 
 /** How this match is being played. */
-export type PlayMode = 'online' | 'big' | 'pass' | 'bots';
+export type PlayMode = 'online' | 'pass';
 
 export interface UICtx<A, St> {
   /** Element the game renders into. It fills the play area below the shell's top bar; it is cleared on destroy. */
   mount: HTMLElement;
   players: PlayerInfo[];
   settings: St;
-  /** Seats controlled on this device (online: just mine, [] for big-room spectators; pass & play: all humans). */
+  /** Seats controlled on this device (online: just mine; pass & play: all humans). */
   localSeats: Seat[];
   mode: PlayMode;
   /**
@@ -170,11 +167,9 @@ export interface GameDef<S = any, A = any, P = any, Q = any, St = any> {
   /** How-to-play bullet points. */
   rules: string[];
   minPlayers: number;
-  /** Max players in an online (star) room or pass & play. <= 16. */
+  /** Max players in an online room or pass & play. <= 16. */
   maxPlayers: number;
-  /** If set, the game also supports Big rooms (gossip mesh) up to this many players (<= 100). */
-  bigRoomMax?: number;
-  /** Offer "Pass & play" (one shared phone). Use summary.passTo for private moments. */
+  /** Offer "One phone on the table" (pass & play). Use summary.passTo for private moments. */
   passAndPlay: boolean;
   /** True if seats have secrets (roles, words). Pass & play then shows the "pass the phone" curtain for passTo. */
   hiddenInfo: boolean;

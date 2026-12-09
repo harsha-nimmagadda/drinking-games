@@ -1,7 +1,7 @@
 /** No 0/O/1/I so codes are easy to read out loud. */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 6;
-export const PEER_PREFIX = 'partygames-';
+export const PEER_PREFIX = 'bottomsup-';
 
 export function generateCode(rand: () => number = Math.random): string {
   let s = '';

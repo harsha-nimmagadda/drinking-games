@@ -230,7 +230,6 @@ describe('undercover views', () => {
   it('game definition flags', () => {
     expect(game.minPlayers).toBe(3);
     expect(game.maxPlayers).toBe(12);
-    expect(game.bigRoomMax).toBe(30);
     expect(game.passAndPlay).toBe(true);
     expect(game.engine.bot).toBeUndefined();
     expect(game.settings.parse({ minutes: 99, rounds: 'x', spies: 7 })).toEqual(game.settings.defaults);

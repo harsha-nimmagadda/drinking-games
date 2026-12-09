@@ -1,33 +1,33 @@
 <!doctype html>
-<html lang="en" style="background:#1a0b38">
+<html lang="en" style="background:#0d0b14">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1a0b38" />
+    <meta name="theme-color" content="#0d0b14" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Party Games: word, drawing, bluffing and spy games where everyone plays on their own phone. Online rooms, big rooms for a crowd, or pass one phone around." />
-    <meta name="apple-mobile-web-app-title" content="Party" />
+    <meta name="description" content="Bottoms Up: drinking games for the whole crew (2–16 players). Play on one phone on the table or everyone's phone online." />
+    <meta name="apple-mobile-web-app-title" content="Bottoms Up" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Party Games</title>
+    <title>Bottoms Up</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <style>
-      html, body { margin: 0; height: 100%; background: #1a0b38; }
+      html, body { margin: 0; height: 100%; background: #0d0b14; }
       #boot {
         position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: .25em;
-        background: radial-gradient(ellipse at 50% 0%, #4a1d9e 0%, #2a1260 40%, #1a0b38 80%);
+        background: radial-gradient(ellipse at 50% 0%, #2b1e46 0%, #1a1426 42%, #0d0b14 82%);
         transition: opacity .35s ease-out;
         font: 900 clamp(40px, 12vw, 72px)/1 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
       }
-      #boot .a { color: #ff4fa3; transform: rotate(-4deg); text-shadow: 0 4px 0 #8f1257; }
-      #boot .b { color: #ffd23f; transform: rotate(3deg); text-shadow: 0 4px 0 #9a6b00; }
+      #boot .a { color: #ffb627; transform: rotate(-4deg); text-shadow: 0 4px 0 #8a5600; }
+      #boot .b { color: #b8ff3c; transform: rotate(3deg); text-shadow: 0 4px 0 #447000; }
       #boot span { display: inline-block; }
       #boot.done { opacity: 0; pointer-events: none; }
     </style>
   </head>
   <body>
-    <div id="boot" role="status" aria-label="Loading Party Games"><span class="a">Party</span><span class="b">Games</span></div>
+    <div id="boot" role="status" aria-label="Loading Bottoms Up"><span class="a">Bottoms</span><span class="b">Up</span></div>
     <div id="ui"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

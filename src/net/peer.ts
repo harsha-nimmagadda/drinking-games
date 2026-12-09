@@ -86,7 +86,7 @@ export interface HostRoom extends PeerAccess {
 }
 
 /**
- * Register as the host under `partygames-<CODE>`. Regenerates the code if the id is taken.
+ * Register as the host under `bottomsup-<CODE>`. Regenerates the code if the id is taken.
  * `onConnection` fires for every guest connection once it is open.
  */
 export async function createHostRoom(onConnection: (t: Transport) => void): Promise<HostRoom> {

@@ -1,22 +1,22 @@
 /**
- * Player and team colours for the party theme. Bright, saturated, readable on the dark confetti background.
- * seatColor(seat) works for any seat (big rooms go up to 100): the first 16 are hand-picked, then golden-angle hues.
+ * Player and team colours for the night-out bar theme. Bright, saturated, readable on the dark background.
+ * seatColor(seat) works for any seat: the first 16 are hand-picked, then golden-angle hues.
  */
 export const SEAT_PALETTE: readonly string[] = [
-  '#ff4fa3', // pink
-  '#2de2e6', // cyan
-  '#ffd23f', // yellow
-  '#8bf35b', // lime
-  '#ff8a3d', // orange
+  '#ffb627', // amber beer
+  '#b8ff3c', // lime
+  '#4fd1c5', // chill teal
+  '#ff2e93', // dirty magenta
+  '#ff5a36', // wasted orange-red
   '#a98bff', // violet
-  '#ff5e5e', // coral red
   '#4fa3ff', // sky blue
-  '#f5a3ff', // orchid
+  '#ffd23f', // gold
   '#3dffb0', // mint
-  '#ffb86b', // apricot
-  '#c3f73a', // chartreuse
-  '#ff7ad9', // hot magenta
+  '#ff7aa2', // rose
   '#7ae7ff', // ice
+  '#f5a3ff', // orchid
+  '#ff8a3d', // tangerine
+  '#c3f73a', // chartreuse
   '#ffe08a', // butter
   '#b0ff8a', // pale lime
 ];

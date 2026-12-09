@@ -27,7 +27,6 @@ const game: GameDef<UCState, UCAction, UCPub, UCPriv, UCSettings> = {
   ],
   minPlayers: 3,
   maxPlayers: 12,
-  bigRoomMax: 30,
   passAndPlay: true,
   hiddenInfo: true,
   order: 120,
