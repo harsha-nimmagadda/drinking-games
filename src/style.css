@@ -495,3 +495,211 @@ textarea.pk-input { min-height: 96px; }
   .tagline { display: none; }
   .pk-prompt { padding: 10px 14px; }
 }
+
+/* =============================================================================================
+ * DRINK KIT (src/drink/*): age gate, tonight screen, drink cards, playing cards, who drinks, timer
+ * ============================================================================================= */
+.gate { justify-content: center; padding: 20px 16px; }
+.gate-card {
+  width: min(440px, 100%); text-align: center; padding: 28px 22px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+}
+.gate-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 5px 14px; border-radius: 999px; font-weight: 900; font-size: .92rem;
+  background: rgba(255, 182, 39, .18); color: var(--accent); border: 2px solid var(--accent);
+}
+.gate-logo { font-size: clamp(2.2rem, 10vw, 3.2rem); }
+.gate-text { margin: 0; color: var(--text); font-size: 1rem; line-height: 1.5; max-width: 36ch; }
+.gate-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 6px; }
+
+/* home night summary */
+.home-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: 100%; max-width: 680px; }
+.home-night-summary {
+  margin: -6px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  font-size: .92rem; font-weight: 700; color: var(--dim); text-align: center;
+}
+
+/* tonight screen */
+.dk-night-screen { height: 100dvh; flex: 0 0 auto; min-height: 0; overflow: hidden; }
+.dk-night-body {
+  width: 100%; max-width: 680px; flex: 1; min-height: 0; overflow-y: auto;
+  padding: 10px 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 14px;
+}
+.dk-crew-form { display: flex; gap: 8px; align-items: center; }
+.dk-crew-form .name-input { flex: 1; min-width: 0; }
+.dk-crew-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.dk-crew-empty { margin: 4px 0 0; font-size: .9rem; }
+.dk-crew-row {
+  display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px;
+  background: rgba(255, 255, 255, .05); border: 1px solid var(--border-soft);
+}
+.dk-crew-row .avatar { --av: var(--ink); }
+.dk-crew-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.dk-crew-ctl { display: flex; gap: 4px; }
+
+.dk-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 440px) { .dk-levels { grid-template-columns: 1fr; } }
+.dk-level-opt {
+  --lvl: var(--accent);
+  display: flex; align-items: center; gap: 10px; text-align: left; min-height: 60px; padding: 10px 12px;
+  border-radius: 16px; border: 2px solid var(--border-soft); background: var(--input-bg); color: var(--text);
+  transition: border-color .15s, background .15s, transform .08s;
+}
+.dk-level-opt:hover { border-color: var(--lvl); }
+.dk-level-opt.on { border-color: var(--lvl); background: color-mix(in srgb, var(--lvl) 16%, var(--input-bg)); }
+.dk-level-emoji { font-size: 1.5rem; flex: none; }
+.dk-level-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dk-level-title { font-weight: 900; font-size: 1rem; color: var(--lvl); }
+.dk-level-desc { font-size: .8rem; color: var(--dim); line-height: 1.25; }
+.dk-dirty-note {
+  margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; font-size: .88rem; font-weight: 700;
+  background: rgba(255, 46, 147, .14); border: 1px solid rgba(255, 46, 147, .4); color: #ffd4ea;
+}
+
+.dk-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+@media (max-width: 380px) { .dk-chips { grid-template-columns: 1fr; } }
+.dk-chip {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  min-height: 54px; padding: 8px 12px; border-radius: 14px;
+  border: 2px solid var(--border-soft); background: var(--input-bg); color: var(--text);
+  transition: border-color .15s, background .15s;
+}
+.dk-chip.on { border-color: var(--danger); background: rgba(255, 90, 54, .18); }
+.dk-chip-main { font-weight: 800; font-size: .92rem; }
+.dk-chip-desc { font-size: .78rem; color: var(--dim); line-height: 1.25; }
+
+.dk-tally-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.dk-tally-head .sub { margin: 0; }
+.dk-tally-ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dk-tally-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px;
+  background: rgba(255, 255, 255, .05);
+}
+.dk-tally-row.top { background: rgba(255, 182, 39, .15); box-shadow: inset 0 0 0 1px rgba(255, 182, 39, .45); }
+.dk-tally-rank { width: 1.5em; text-align: center; font-weight: 900; color: var(--accent); }
+.dk-tally-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dk-tally-name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-tally-title { font-size: .78rem; color: var(--lime); font-weight: 700; }
+.dk-tally-stats { display: flex; align-items: center; gap: 8px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.dk-tally-units { color: var(--accent); }
+.dk-tally-shots { font-size: .85rem; color: var(--dim); }
+
+/* lobby night rules pill */
+.lobby-night-sum {
+  margin: 10px 0 4px; padding: 8px 12px; border-radius: 14px;
+  background: rgba(255, 182, 39, .1); border: 1px solid rgba(255, 182, 39, .28);
+  color: var(--accent); font-weight: 800; font-size: .88rem;
+}
+
+/* level badge & drink chip */
+.dk-level {
+  --lvl: var(--accent);
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
+  font-size: .8rem; font-weight: 900; color: #120d1c; background: var(--lvl); white-space: nowrap;
+}
+.dk-drink {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 999px;
+  font-size: .88rem; font-weight: 900; white-space: nowrap;
+  background: rgba(255, 182, 39, .2); color: var(--accent); border: 1.5px solid rgba(255, 182, 39, .5);
+}
+.dk-drink.kind-shot { background: rgba(255, 90, 54, .2); color: #ff9c85; border-color: rgba(255, 90, 54, .55); }
+.dk-drink.kind-finish { background: rgba(255, 46, 147, .2); color: #ff92c7; border-color: rgba(255, 46, 147, .55); }
+.dk-drink.kind-water { background: rgba(79, 209, 197, .2); color: var(--lvl-1); border-color: rgba(79, 209, 197, .55); }
+
+/* DrinkCard */
+.dk-card-wrap { width: 100%; }
+.dk-card {
+  --lvl: var(--accent);
+  padding: 20px 18px; border-radius: 26px; background: var(--panel-solid);
+  border: 3px solid var(--lvl); box-shadow: 0 7px 0 rgba(4, 2, 10, .6), 0 0 38px -14px var(--lvl);
+  display: flex; flex-direction: column; gap: 12px; text-align: center;
+}
+.dk-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dk-card-label { font-size: .82rem; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; color: var(--lvl); }
+.dk-card-text {
+  font-family: var(--font-display); font-size: clamp(1.35rem, 5.2vw, 2rem);
+  font-weight: 900; line-height: 1.2; color: var(--text); overflow-wrap: anywhere;
+}
+.dk-card-sub { font-size: .95rem; color: var(--dim); font-weight: 600; line-height: 1.35; }
+.dk-card-drink { display: flex; justify-content: center; }
+
+.dk-flip-in { animation: dk-flip .28s cubic-bezier(.2, 1.35, .45, 1); }
+@keyframes dk-flip {
+  from { opacity: 0; transform: perspective(700px) rotateX(16deg) scale(.95); }
+  to { opacity: 1; transform: perspective(700px) rotateX(0deg) scale(1); }
+}
+
+/* WhoDrinks */
+.dk-who { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.dk-who-list { display: flex; flex-direction: column; gap: 8px; }
+.dk-who-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 18px; background: var(--panel); border: 2px solid var(--border-soft);
+}
+.dk-who-row .avatar { --av: var(--ink); }
+.dk-who-name { flex: 1; min-width: 7ch; font-weight: 800; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-water-btn.on { border-color: var(--lvl-1); background: rgba(79, 209, 197, .2); color: var(--lvl-1); }
+.dk-who-foot { margin-top: 2px; }
+
+/* seatPicker */
+.dk-seats { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 8px; width: 100%; }
+@media (max-width: 360px) { .dk-seats { grid-template-columns: 1fr; } }
+.dk-seat-btn {
+  --ink: var(--accent);
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  min-height: 58px; padding: 8px 12px; border-radius: 18px;
+  background: var(--panel); border: 2px solid var(--border-soft); color: var(--text);
+  transition: transform .08s, border-color .12s, background .12s;
+}
+.dk-seat-btn .avatar { --av: var(--ink); }
+.dk-seat-btn:hover:not(:disabled) { border-color: var(--ink); background: var(--panel-2); }
+.dk-seat-btn:active:not(:disabled) { transform: scale(.97); }
+.dk-seat-meta { display: flex; flex-direction: column; min-width: 0; }
+.dk-seat-name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-seat-sub { font-size: .78rem; color: var(--dim); }
+
+/* Circular Timer */
+.dk-timer { position: relative; width: 112px; height: 112px; margin: 4px auto; display: flex; align-items: center; justify-content: center; }
+.dk-timer-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dk-timer-bg { fill: none; stroke: rgba(255, 255, 255, .1); stroke-width: 10; }
+.dk-timer-ring { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .22s linear, stroke .2s; }
+.dk-timer.low .dk-timer-ring { stroke: var(--danger); }
+.dk-timer.done .dk-timer-ring { stroke: var(--good); }
+.dk-timer-text { position: absolute; font-family: var(--font-display); font-size: 1.45rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.dk-timer.low .dk-timer-text { color: var(--danger); }
+
+/* Playing cards (src/drink/cards.ts) */
+.dk-pcard {
+  position: relative; display: inline-flex; flex-direction: column; justify-content: space-between;
+  border-radius: 14px; user-select: none; box-shadow: 0 6px 16px rgba(4, 2, 10, .55);
+  font-family: var(--font-display);
+}
+.dk-pcard-sm { width: 64px; height: 92px; padding: 5px; border-radius: 10px; }
+.dk-pcard-md { width: 108px; height: 152px; padding: 8px; border-radius: 14px; }
+.dk-pcard-lg { width: 150px; height: 212px; padding: 10px; border-radius: 18px; }
+.dk-pcard.front { background: #fffaf0; border: 2px solid #e6dcc8; }
+.dk-pcard.front.red { color: #d9264e; }
+.dk-pcard.front.black { color: #161224; }
+.dk-pcard.back {
+  background: linear-gradient(135deg, #271b40 0%, #171026 100%);
+  border: 2px solid var(--accent); color: var(--accent);
+  align-items: center; justify-content: center;
+}
+.dk-pcard-back-art { width: 84%; height: 84%; }
+.dk-pcard-corner { display: flex; flex-direction: column; align-items: center; line-height: 1; width: fit-content; }
+.dk-pcard-corner.br { align-self: flex-end; transform: rotate(180deg); }
+.dk-pcard-rank { font-weight: 900; font-size: 1rem; }
+.dk-pcard-sm .dk-pcard-rank { font-size: .78rem; }
+.dk-pcard-lg .dk-pcard-rank { font-size: 1.25rem; }
+.dk-pcard-mini { width: 12px; height: 12px; }
+.dk-pcard-sm .dk-pcard-mini { width: 9px; height: 9px; }
+.dk-pcard-lg .dk-pcard-mini { width: 16px; height: 16px; }
+.dk-pcard-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; gap: 2px; }
+.dk-pcard-pip { width: 42%; height: 42%; }
+.dk-pcard-face-pip { width: 26%; height: 26%; }
+.dk-pcard-big-rank { font-size: 2rem; font-weight: 900; line-height: 1; }
+.dk-pcard-sm .dk-pcard-big-rank { font-size: 1.2rem; }
+.dk-pcard-lg .dk-pcard-big-rank { font-size: 2.8rem; }
+
