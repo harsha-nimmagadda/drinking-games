@@ -56,6 +56,23 @@ export const TWISTS_1: Twist[] = [
   all('w1-27', 1, 'Everyone names their current favourite song, then takes {drink}. Judging is mandatory.', sip(1)),
   pk('w1-28', 1, 'Whoever has the most browser tabs open takes {drink}. Count them honestly.', sip(1), { tags: ['phone'] }),
   fr('w1-29', 1, 'Everyone gives a one-word review of the night so far. {a} reads them out like a food critic.'),
+  // Expansion (+16 -> 45)
+  fr('w1-30', 1, 'High-five both neighbours and cheer like you just won a trophy.', { tags: ['touching'], min: 3 }),
+  fr('w1-31', 1, 'Speak in a dramatic whisper until the next chime. {a} gives out zero points for giggling.'),
+  fr('w1-32', 1, 'Everyone shows their phone lock screen to the table for three seconds.', { tags: ['phone'] }),
+  fr('w1-33', 1, 'Starting with {a}, name one song that instantly fixes a bad mood.'),
+  fr('w1-34', 1, 'Hold your drink like a medieval goblet with both hands until the next chime.'),
+  all('w1-35', 1, 'Cheers to whoever hosted or brought snacks tonight — {all} takes {drink}!', sip(1)),
+  all('w1-36', 1, 'Rapid round-the-table clink: touch glasses with {a} and take {drink}.', sip(1)),
+  pk('w1-37', 1, 'Anyone wearing glasses or contacts takes {drink}. Clear vision tax.', sip(1)),
+  pk('w1-38', 1, 'Anyone who drank coffee today takes {drink}. Hydration counts as balance.', sip(1)),
+  pk('w1-39', 1, 'Whoever has the brightest shirt at the table takes {drink}. Stand out, drink up.', sip(1)),
+  pk('w1-40', 1, 'Anyone who has travelled outside the country this year takes {drink}.', sip(1)),
+  pk('w1-41', 1, 'Freeze! Last person to freeze like a statue takes {drink}. Tap them.', sip(1), { tags: ['physical'] }),
+  pk('w1-42', 1, 'Anyone with unread text messages over 10 takes {drink}. Check your badge!', sip(1), { tags: ['phone'] }),
+  pk('w1-43', 1, 'Alphabet race: {a} names a letter, first to shout an animal? Slowest person takes {drink}.', sip(1)),
+  pk('w1-44', 1, 'Anyone who owns a houseplant (alive or barely hanging on) takes {drink}.', sip(1)),
+  pk('w1-45', 1, 'Raise a hand if you have ever waved back at someone who was waving behind you. Take {drink}.', sip(1)),
 ];
 
 // ============================================================================
@@ -91,6 +108,23 @@ export const TWISTS_2: Twist[] = [
   pk('w2-27', 2, 'Anyone who has blamed a fart on someone else takes {drink}. Pets do not count as someone else.', sip(2), { tags: ['gross'] }),
   pk('w2-28', 2, 'Vote for the worst dancer at the table on three. Most votes takes {drink} and shows a move.', sip(2), { tags: ['physical'] }),
   pk('w2-29', 2, 'Thumb-master: {a} silently puts a thumb on the table whenever they like until the next chime. Last to copy takes {drink}, tap them.', sip(1)),
+  // Expansion (+16 -> 45)
+  fr('w2-30', 2, 'Stand up and swap seats with whoever is wearing the closest colour to you.', { tags: ['physical'] }),
+  fr('w2-31', 2, 'Everyone puts on their best customer-service smile until the next chime. Break character and face the jeers.'),
+  fr('w2-32', 2, 'Starting with {b}, everyone confesses the last show they binge-watched in one sitting.'),
+  fr('w2-33', 2, '{a} leads a ten-second silent disco — everybody grooves to zero music until the beat drops.'),
+  all('w2-34', 2, 'Everyone points out their favourite person’s weirdest habit, then {all} takes {drink}!', sip(2)),
+  all('w2-35', 2, 'Toast to bad decisions that made good stories! Everyone takes {drink}.', sip(2)),
+  pk('w2-36', 2, 'Anyone who has stalked an ex on social media this year takes {drink}.', sip(2), { tags: ['phone'] }),
+  pk('w2-37', 2, 'Anyone who has left a friend on "read" for more than two days this week takes {drink}.', sip(2), { tags: ['phone'] }),
+  pk('w2-38', 2, 'On three, point at who would survive the shortest in the wild. Most fingers takes {drink}.', sip(2)),
+  pk('w2-39', 2, 'Anyone who has ordered takeaway twice in the same day takes {drink}.', sip(2)),
+  pk('w2-40', 2, 'Last one to put both elbows on the table takes {drink}. Move!', sip(2), { tags: ['physical'] }),
+  pk('w2-41', 2, 'Anyone who has sent a voice note over two minutes long takes {drink}.', sip(2), { tags: ['phone'] }),
+  pk('w2-42', 2, 'Categories blitz: {a} picks a topic, go round fast — first to repeat or stall takes {drink}.', sip(2)),
+  pk('w2-43', 2, 'Anyone who still watches cartoons or kids’ movies alone takes {drink}.', sip(2)),
+  pk('w2-44', 2, 'Anyone who has faked a phone call to escape an awkward chat takes {drink}.', sip(2), { tags: ['phone'] }),
+  pk('w2-45', 2, 'Point at the most dramatic storyteller at the table. Winner of the fingers takes {drink}.', sip(2)),
 ];
 
 // ============================================================================
@@ -126,6 +160,23 @@ export const TWISTS_3: Twist[] = [
   fr('w3-27', 3, 'Compliment battle between {a} and {b}: the first to run out of compliments takes {drink} (tap them).', { min: 2 }),
   pk('w3-28', 3, 'Anyone who has stayed up for a whole night because of a party takes {drink}. Tell your best story.', sip(3)),
   pk('w3-29', 3, 'Anyone who has ever got lost in their own town takes {drink}.', sip(3)),
+  // Expansion (+16 -> 45)
+  fr('w3-30', 3, 'Everybody speaks in third person about themselves until the next chime. "{a} approves."'),
+  fr('w3-31', 3, 'Floor check! Everyone touches a shoe to someone else’s shoe until the next chime, if comfortable.', { tags: ['touching', 'physical'] }),
+  fr('w3-32', 3, 'Nobody can say the word "drink" or "sip" until the next chime. Catch someone slipping and make them cheer twice.'),
+  all('w3-33', 3, 'Double-fist cheer! Hold your cup with both hands and {all} drinks {drink}.', sip(3)),
+  all('w3-34', 3, 'Big table salute to {a}! Everyone takes {drink} right on beat.', sip(4)),
+  pk('w3-35', 3, 'Anyone who has texted someone "on my way" while still in bed takes {drink}.', sip(3), { tags: ['phone'] }),
+  pk('w3-36', 3, 'Whoever has the most unread emails on their phone right now takes {drink}. Inbox zero is a myth.', sip(3), { tags: ['phone'] }),
+  pk('w3-37', 3, 'Balance check: everyone stands on one leg for ten seconds. First to wobble takes {drink}.', sip(3), { tags: ['physical'] }),
+  pk('w3-38', 3, 'Anyone who has crashed on a friend’s sofa without a blanket takes {drink}.', sip(3)),
+  pk('w3-39', 3, 'Speed-clap duel between {a} and {b}: first to miss the beat takes {drink}. Tap them.', sip(3), { min: 2 }),
+  pk('w3-40', 3, 'Anyone who has eaten food off the floor using the five-second rule this month takes {drink}.', sip(3), { tags: ['gross'] }),
+  pk('w3-41', 3, 'Point at the person most likely to start a group chant at 2 AM. Most votes takes {drink}.', sip(3)),
+  pk('w3-42', 3, 'Anyone who has ever forgotten where they put their coat at a venue takes {drink}.', sip(3)),
+  pk('w3-43', 3, 'Blink battle between {a} and {b}: first to blink takes {drink}. Tap the blinker.', sip(3), { min: 2 }),
+  pk('w3-44', 3, 'Anyone who has sung karaoke at the top of their lungs and regretted nothing takes {drink}.', sip(3)),
+  pk('w3-45', 3, 'Last person to touch their forehead to the back of their own hand takes {drink}. Go!', sip(3), { tags: ['physical'] }),
 ];
 
 // ============================================================================
@@ -161,6 +212,23 @@ export const TWISTS_4: Twist[] = [
   pk('w4-27', 4, 'Anyone who has ever been told they are a bad kisser takes {drink}. The brave can explain.', sip(3), { tags: ['kissing', 'sexual'] }),
   pk('w4-28', 4, 'Anyone who still has an ex in their phone takes {drink}. Show the contact name.', sip(3), { tags: ['phone', 'sexual'] }),
   fr('w4-29', 4, 'Everyone describes their love language in a sentence. {a} picks the one they would try tonight. That person takes {drink}.', { tags: ['sexual'] }),
+  // Expansion (+16 -> 45)
+  fr('w4-30', 4, '{a} and {b} hold hands across the table until the next chime, only if both are keen.', { tags: ['touching', 'sexual'], min: 2 }),
+  fr('w4-31', 4, 'Everyone shares the boldest text opener they’ve ever received. {a} crowns the smoothest one.', { tags: ['phone', 'sexual'] }),
+  fr('w4-32', 4, 'Give the person on your right a slow, theatrical wink while taking your next sip.', { tags: ['sexual'], min: 3 }),
+  fr('w4-33', 4, 'Everyone drops one PG-13 truth about their ideal midnight snack or midnight rendezvous.', { tags: ['sexual'] }),
+  all('w4-34', 4, 'Raise your glass if you’ve ever snuck out before sunrise — actually {all} drinks {drink}!', sip(3), { tags: ['sexual'] }),
+  all('w4-35', 4, 'Cheers to terrible pickup lines that somehow worked! Everyone takes {drink}.', sip(3), { tags: ['sexual'] }),
+  pk('w4-36', 4, 'Anyone who has kissed more than one person in the same night takes {drink}.', sip(3), { tags: ['kissing', 'sexual'] }),
+  pk('w4-37', 4, 'Anyone who has hooked up on a holiday or trip abroad takes {drink}.', sip(3), { tags: ['sexual'] }),
+  pk('w4-38', 4, 'Take off one ring, watch, or sock slowly — or tap yourself and take {drink}.', sip(3), { tags: ['stripping'] }),
+  pk('w4-39', 4, 'Anyone who has ever sent a risky text while tipsy takes {drink}.', sip(3), { tags: ['phone', 'sexual'] }),
+  pk('w4-40', 4, 'On three, point at who gives the best hugs or cuddles. Most fingers takes {drink}!', sip(3), { tags: ['touching'] }),
+  pk('w4-41', 4, 'Anyone who has gone skinny dipping takes {drink}. Bonus cheers if it was freezing.', sip(3), { tags: ['sexual'] }),
+  pk('w4-42', 4, '{a} gives {b} a dramatic hand kiss like royalty (consent first!). Either can skip and take {drink}.', sip(3), { tags: ['kissing', 'touching'], min: 2 }),
+  pk('w4-43', 4, 'Anyone who has dated someone solely because they were hot takes {drink}.', sip(3), { tags: ['sexual'] }),
+  pk('w4-44', 4, 'Anyone who has ever caught feelings after saying "nothing serious" takes {drink}.', sip(3), { tags: ['sexual'] }),
+  pk('w4-45', 4, 'Point at the biggest heartbreaker at the table. Most fingers takes {drink} and a smirk.', sip(3), { tags: ['sexual'] }),
 ];
 
 export const TWISTS: Twist[] = [...TWISTS_1, ...TWISTS_2, ...TWISTS_3, ...TWISTS_4];
