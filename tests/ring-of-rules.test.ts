@@ -15,7 +15,7 @@ import {
   type RorSettings,
   type RorState,
 } from '../src/games/ring-of-rules/engine';
-import { ALL_RULES, chooseRule, RULE_BY_ID } from '../src/games/ring-of-rules/rules';
+import { ALL_RULES, CLASSIC_RULES, chooseRule, RULE_BY_ID, WILD_RULES } from '../src/games/ring-of-rules/rules';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
@@ -75,6 +75,13 @@ describe('ring-of-rules content', () => {
         expect(ALL_RULES.some((r) => r.preset === preset && r.rank === rank && r.level === 1), `${preset} ${rank}`).toBe(true);
       }
     }
+    expect(WILD_RULES.length).toBeGreaterThanOrEqual(30);
+    for (let rank = 1; rank <= 13; rank++) {
+      expect(WILD_RULES.filter((r) => r.rank === rank).length, `wild rank ${rank}`).toBeGreaterThanOrEqual(2);
+    }
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(CLASSIC_RULES.map((r) => norm(r.text))).size).toBe(CLASSIC_RULES.length);
+    expect(new Set(WILD_RULES.map((r) => norm(r.text))).size).toBe(WILD_RULES.length);
     for (const r of ALL_RULES) {
       for (const t of r.tags ?? []) expect(tags.has(t)).toBe(true);
       for (const m of r.text.matchAll(/\{([^}]+)\}/g)) expect(tokens.has(m[1]!)).toBe(true);
@@ -300,14 +307,14 @@ describe('ring-of-rules rules', () => {
       for (let i = 0; i < 80; i++) ids.add(chooseRule(preset, rank, n, 4, rng).id);
       return ids;
     };
-    expect(seen('wild', 6, night({ level: 3 }))).toEqual(new Set(['w6']));
+    expect(seen('wild', 6, night({ level: 3 }))).toEqual(new Set(['w6', 'w6-stand']));
     expect(seen('wild', 6, night({}))).toContain('w6-strip');
-    expect(seen('wild', 6, night({ nope: ['stripping'] }))).toEqual(new Set(['w6']));
+    expect(seen('wild', 6, night({ nope: ['stripping'] }))).toEqual(new Set(['w6', 'w6-stand']));
     expect(seen('classic', 12, night({}))).toContain('c12-kiss');
     expect(seen('classic', 12, night({ nope: ['kissing'] }))).toEqual(new Set(['c12']));
     expect(seen('classic', 12, night({ level: 3 }))).toEqual(new Set(['c12']));
     expect(seen('classic', 11, night({ nope: ['sexual'] }))).toEqual(new Set(['c11']));
-    expect(seen('wild', 3, night({}))).toEqual(new Set(['w3']));
+    expect(seen('wild', 3, night({}))).toEqual(new Set(['w3', 'w3-spill']));
     // 3 in Wild is a shot (or sips when shots are off)
     expect(RULE_BY_ID.get('w3')!.drink).toEqual({ k: 'shot' });
     const s = drawRank(init(players(3), mkSettings({ preset: 'wild' }, { shots: false }), 2, T0), 3);

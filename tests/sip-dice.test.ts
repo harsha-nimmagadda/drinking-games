@@ -485,7 +485,11 @@ describe('sip-dice parsing, views and content', () => {
     expect(new Set(ids).size).toBe(ids.length);
     const validTags = new Set<string>(TAGS.map((t) => t.id));
     const known = new Set<string>(TOKENS);
-    for (const l of [1, 2, 3, 4] as Level[]) expect(DARES.filter((d) => d.level === l).length).toBeGreaterThanOrEqual(3);
+    for (const [l, min] of [[1, 15], [2, 15], [3, 15], [4, 25]] as [Level, number][]) {
+      expect(DARES.filter((d) => d.level === l).length).toBeGreaterThanOrEqual(min);
+    }
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(DARES.map((d) => norm(d.text))).size).toBe(DARES.length);
     for (const d of DARES) {
       expect(d.text.length).toBeGreaterThan(15);
       for (const t of d.tags ?? []) expect(validTags.has(t)).toBe(true);

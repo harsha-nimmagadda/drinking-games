@@ -18,6 +18,10 @@ const L1: Entry[] = [
   'Things in a toolbox', 'Chocolate bars', 'Things that fly', 'Wine varieties', 'Things on a barbecue',
   'Ways to cook an egg', 'Things in a handbag', 'Musical instruments', 'Spirits you can order at a bar', 'Things you do on a lazy Sunday',
   'Superheroes', 'Things in a classroom', 'Soft drinks', 'Things that are sticky', 'Reasons to call in sick',
+  'Dog breeds', 'Ice lollies and frozen treats', 'Countries in Europe', 'Things in a cinema', 'Pizza places or burger chains',
+  'Boardwalk or fairground rides', 'Green vegetables', 'Famous movie villains', 'Things on a desk', 'Video game consoles',
+  'Flavours of crisps', 'Things in a garden', 'Dances from the 90s or 2000s', 'Types of sandwich', 'Things you keep in a car boot',
+  'Musical genres', 'Olympic sports', 'Things you plug into a wall', 'Books everyone had to read at school', 'Famous landmarks',
 ];
 
 const L2: Entry[] = [
@@ -34,6 +38,11 @@ const L2: Entry[] = [
   'Things said at the end of a bad night out', 'Worst festival experiences', 'Dad jokes', 'Things you can fake',
   'Terrible roommates habits', 'Things you do on public transport you should not', 'Ridiculous celebrity baby names', 'Things only a drunk person orders',
   'Silly things to argue about', 'Worst things to hear from a taxi driver',
+  'Weird things people collect', 'Things you blame on the Wi-Fi', 'Worst flavours for toothpaste', 'Passive-aggressive office phrases',
+  'Things you do when you forget someone name', 'Annoying habits in a shared kitchen', 'Bad excuses for not replying to a text', 'Things you regret buying at 2am online',
+  'Terrible superhero powers', 'Things you should not say to a hairdresser', 'Songs that get stuck in your head forever', 'Reasons people get banned from group chats',
+  'Awkward things to say at a funeral', 'Worst toppings on a pizza', 'Things parents do that embarrass you', 'Silly phobias',
+  'Things you complain about when it rains', 'Worst advice you have ever been given', 'Useless things people keep in a junk drawer', 'Trends everyone regrets wearing',
 ];
 
 const L3: Entry[] = [
@@ -50,6 +59,11 @@ const L3: Entry[] = [
   'Craziest things in a bar', 'Names for a hangover', 'Things you say before a shot', 'Late-night snacks you swear by',
   ['Smells you get on the last tube home', ['gross']], ['Things found in a club toilet', ['gross']], 'Reasons you ran away from the bar',
   'Things you never say sober', 'Things that happen when the lights come on at the club', 'Ways to get kicked out of a bar',
+  'Things you spill on yourself at a party', 'Reasons the DJ ignored your song request', 'Things you shout from a balcony or doorway', 'Drinks that look radioactive',
+  'Excuses for losing your friends at a festival', 'Things in a kebab shop at midnight', 'Songs that make the whole bar sing', 'Things people leave behind at pre-drinks',
+  'Weird places to find a missing shoe', 'Reasons a night out ended way too early', 'Drinks you refuse to order again', 'Things you say to convince people to stay out',
+  'Items in a hangover survival kit', 'Games people invent with plastic cups', 'Moments you check your bank balance in fear', 'Things you swear you saw in the smoking area',
+  'Excuses for ordering a double', 'Classic pre-drinks playlists or artists', 'Things you drop on the dancefloor', 'Ways to tell it is time for water',
 ];
 
 const L4: Entry[] = [
@@ -66,6 +80,11 @@ const L4: Entry[] = [
   'Things people do when they fancy someone', 'Ways to say you want a kiss', 'Things that make you blush', 'Reasons to swipe right',
   'Chat-up lines that actually work', 'Cheeky nicknames for body parts', 'Things you wear to impress', 'Things you tell a bad kisser',
   'Things you do to sneak out quietly', 'Moves on the dance floor that are a bit much',
+  'Reasons to swipe left immediately', 'Things you hide when a date comes over', 'Places you should not hook up', 'Flirty truths you hope nobody asks',
+  'Things that kill the mood instantly', 'Songs for a steamy night in', 'Things you notice first about a crush', 'Awkward interruptions during a hookup',
+  'Ways to hint you want to go home together', 'Cheeky dares for a date night', 'Things in a spicy group chat', 'Body parts people compliment most',
+  'Worst places to bump into an ex', 'Things people pretend to like in bed', 'Flirty dares involving ice or drinks', 'Signs someone is totally into you',
+  'Things you text the morning after', 'Secret spots at a house party', 'Compliments that sound dirty out of context', 'Things you pack for a weekend getaway with a crush',
 ];
 
 const SOURCE: Record<Level, Entry[]> = { 1: L1, 2: L2, 3: L3, 4: L4 };

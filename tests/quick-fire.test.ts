@@ -57,16 +57,20 @@ function startMini(mini: MiniId, n = 4, mode: PlayMode = 'online', over: Partial
 }
 
 describe('quick-fire content sanity', () => {
-  it('has >= 40 categories per level, rhyme words and challenges for every level, unique ids, honest tags', () => {
+  it('has >= 70 categories, >= 40 rhyme words, >= 30 challenges per level, unique ids, unique texts, honest tags', () => {
     const all = [...CATEGORIES, ...RHYME_WORDS, ...CHALLENGES];
     const ids = all.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     const validTags = new Set<string>(TAGS.map((t) => t.id));
     for (const lvl of [1, 2, 3, 4] as Level[]) {
-      expect(CATEGORIES.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(40);
-      expect(RHYME_WORDS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(20);
-      expect(CHALLENGES.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(8);
+      expect(CATEGORIES.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(70);
+      expect(RHYME_WORDS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(40);
+      expect(CHALLENGES.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(30);
     }
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(CATEGORIES.map((p) => norm(p.text))).size).toBe(CATEGORIES.length);
+    expect(new Set(RHYME_WORDS.map((p) => norm(p.text))).size).toBe(RHYME_WORDS.length);
+    expect(new Set(CHALLENGES.map((p) => norm(p.text))).size).toBe(CHALLENGES.length);
     const known = new Set<string>(TOKENS);
     for (const p of all) {
       expect(p.text.trim().length).toBeGreaterThan(2);

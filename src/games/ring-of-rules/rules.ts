@@ -92,6 +92,19 @@ export const WILD_RULES: RuleDef[] = [
   r('wild', '12-roast', 12, 'Roast Round', 'dare', '{a} roasts the person on their left, kindly savage. If the table groans, {a} drinks {drink}.', { level: 2, drink: sip(3), w: 2 }),
   r('wild', '12-kiss', 12, 'Kiss or Drink', 'dare', '{a} gives someone a kiss, only if they are up for it, cheek or hand counts. Or {a} drinks {drink}.', { level: 4, tags: ['kissing'], drink: sip(4), w: 2 }),
   r('wild', '13', 13, 'Pour', 'pour', '{a} pours a good splash of their drink into the Cup. The 4th king drinks the whole Cup!'),
+  // Expansion (+12 -> 32): at least 2 variants per rank 1-13 across levels
+  r('wild', '1-rev', 1, 'Reverse Cascade', 'cascade', 'Reverse waterfall! Everyone drinks starting with {a} and going the opposite way round the table — at least {drink} each.', { level: 2, drink: sip(3) }),
+  r('wild', '2-flirt', 2, 'Bold Compliment', 'dare', '{a} gives someone at the table a shamelessly flirty compliment with full eye contact, or drinks {drink}.', { level: 4, tags: ['sexual'], drink: sip(4), w: 2 }),
+  r('wild', '3-spill', 3, 'Me & Confession', 'self', '{a} takes {drink} and drops one quick confession from this week.', { level: 2, drink: sip(4) }),
+  r('wild', '4-nose', 4, 'Nose Check', 'loser', 'Touch your nose right now! Last finger on a nose drinks {drink}.', { level: 2, tags: ['physical'], drink: sip(3) }),
+  r('wild', '4-whisper', 4, 'Cheeky Whisper', 'dare', '{a} whispers something scandalous to {left} (ears only!), or drinks {drink}.', { level: 4, tags: ['sexual'], drink: sip(4), w: 2 }),
+  r('wild', '5-heavy', 5, 'Double Thumb Boss', 'thumb', '{a} is the Thumb Boss until the next 5 — double stakes! Last thumb on the table drinks {drink}.', { level: 3, drink: sip(4) }),
+  r('wild', '6-stand', 6, 'On Your Feet', 'loser', 'Everybody stand up! Last person standing drinks {drink}.', { level: 3, tags: ['physical'], drink: sip(3) }),
+  r('wild', '7-spicy', 7, 'Hot Seat', 'dare', '{a} answers one spicy question from the group (consensual, no dodging) or drinks {drink}.', { level: 4, tags: ['sexual'], drink: sip(4), w: 2 }),
+  r('wild', '8-swap', 8, 'Seat-Swap Mate', 'mate', '{a} picks a drinking mate and swaps seats with them until the next 8!', { level: 3, tags: ['physical'] }),
+  r('wild', '9-spicy', 9, 'Spicy Categories', 'loser', '{a} names a flirty or cheeky category. Go round with zero repeats — first to freeze drinks {drink}.', { level: 4, tags: ['sexual'], drink: sip(3), w: 2 }),
+  r('wild', '10-shot', 10, 'Quiz Master (Shot)', 'quiz', '{a} is the Quiz Master until the next 10. Slip up and answer a question and you take {drink}!', { level: 3, drink: SHOT }),
+  r('wild', '13-brave', 13, 'Brave Pour', 'pour', '{a} pours an extra-brave splash into the Cup and gives a dramatic toast. The 4th king still drinks the whole Cup!', { level: 3 }),
 ];
 
 export const ALL_RULES: RuleDef[] = [...CLASSIC_RULES, ...WILD_RULES];
