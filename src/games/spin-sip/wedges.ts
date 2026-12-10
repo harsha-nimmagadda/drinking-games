@@ -195,7 +195,7 @@ export const WEDGES: readonly WedgePrompt[] = [
   { id: 'w4-both-2', level: 4, kind: 'both', label: 'Cheeky toast', text: 'Hold hands across the table with {b} while you both drink {drink}!', drink: sip(3), tags: ['touching', 'sexual'], min: 2 },
   { id: 'w4-sex-8', level: 4, kind: 'challenge', label: 'Spicy pet peeve', text: 'Share your biggest bedroom pet peeve (keep it fun!), or drink {drink}.', drink: sip(4), tags: ['sexual'] },
   { id: 'w4-sex-9', level: 4, kind: 'challenge', label: 'Boldest DM', text: 'Read aloud the boldest opener you’ve ever used on a dating app, or drink {drink}.', drink: sip(4), tags: ['phone', 'sexual'] },
-  { id: 'w4-sex-10', level: 4, kind: 'challenge', label: 'First kiss tale', text: 'Give a painfully honest review of your first kiss ever, or drink {drink}.', drink: sip(4), tags: ['kissing', 'sexual'] },
+  { id: 'w4-sex-10', level: 4, kind: 'challenge', label: 'Kiss review', text: 'Give a painfully honest review of the most memorable kiss you have had as an adult, or drink {drink}.', drink: sip(4), tags: ['kissing', 'sexual'] },
   { id: 'w4-sex-11', level: 4, kind: 'challenge', label: 'Best body part', text: 'Point to your favourite feature on yourself and brag for 10 seconds, or drink {drink}.', drink: sip(4), tags: ['sexual'] },
   { id: 'w4-kiss-4', level: 4, kind: 'challenge', label: 'Hand kiss', text: 'Give {b} a dramatic old-school kiss on the hand (with consent), or drink {drink}.', drink: sip(4), tags: ['kissing', 'touching'], min: 2 },
   { id: 'w4-kiss-5', level: 4, kind: 'challenge', label: 'Blow a kiss', text: 'Stand up and blow the most dramatic slow-motion kiss across the room to {b}, or drink {drink}.', drink: sip(3), tags: ['kissing'], min: 2 },
