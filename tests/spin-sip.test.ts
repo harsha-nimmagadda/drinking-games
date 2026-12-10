@@ -74,9 +74,12 @@ describe('spin-sip content sanity', () => {
     const tags = new Set<string>(TAGS.map((t) => t.id));
     const tokens = new Set<string>(TOKENS);
     for (const lvl of [1, 2, 3, 4] as Level[]) {
-      expect(WEDGES.filter((w) => w.level === lvl).length).toBeGreaterThanOrEqual(25);
-      expect(BOTTLE_PROMPTS.filter((w) => w.level === lvl).length).toBeGreaterThanOrEqual(10);
+      expect(WEDGES.filter((w) => w.level === lvl).length).toBeGreaterThanOrEqual(40);
+      expect(BOTTLE_PROMPTS.filter((w) => w.level === lvl).length).toBeGreaterThanOrEqual(50);
     }
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(WEDGES.map((w) => norm(w.text))).size).toBe(WEDGES.length);
+    expect(new Set(BOTTLE_PROMPTS.map((b) => norm(b.text))).size).toBe(BOTTLE_PROMPTS.length);
     for (const p of [...WEDGES, ...BOTTLE_PROMPTS]) {
       expect(p.text.trim().length).toBeGreaterThan(5);
       for (const t of p.tags ?? []) expect(tags.has(t)).toBe(true);
