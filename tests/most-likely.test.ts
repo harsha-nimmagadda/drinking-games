@@ -46,12 +46,12 @@ function voteAll(s: MLState, targets: number[]): MLState {
 }
 
 describe('most-likely content sanity', () => {
-  it('has unique ids, >= 80 prompts per level, known tags and tokens', () => {
+  it('has unique ids, >= 125 prompts per level, known tags and tokens', () => {
     const ids = ALL_PROMPTS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ALL_PROMPTS.length).toBeGreaterThanOrEqual(320);
+    expect(ALL_PROMPTS.length).toBeGreaterThanOrEqual(500);
     for (const lvl of [1, 2, 3, 4] as Level[]) {
-      expect(ALL_PROMPTS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(80);
+      expect(ALL_PROMPTS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(125);
     }
     const validTags = new Set<string>(TAGS.map((t) => t.id));
     const knownTokens = new Set<string>(TOKENS);
@@ -62,6 +62,21 @@ describe('most-likely content sanity', () => {
       for (const m of p.text.matchAll(/\{([^}]+)\}/g)) expect(knownTokens.has(m[1]!)).toBe(true);
     }
     expect(PROMPT_BY_ID.size).toBe(ids.length);
+  });
+
+  it('has no duplicate prompts after lowercasing and stripping punctuation', () => {
+    const norm = (text: string) =>
+      text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const seen = new Map<string, string>();
+    for (const p of ALL_PROMPTS) {
+      const key = norm(p.text);
+      expect(seen.has(key), `duplicate prompt text: ${p.id} vs ${seen.get(key)}`).toBe(false);
+      seen.set(key, p.id);
+    }
   });
 });
 

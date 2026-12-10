@@ -50,18 +50,18 @@ function must(s: NHState, seat: number, a: NHAction, now = T0): NHState {
 }
 
 describe('never-have-i content sanity', () => {
-  it('has unique ids, >= 80 prompts per level (320+), no prefix, valid tags/tokens', () => {
+  it('has unique ids, >= 125 prompts per level (500+), no prefix, valid tags/tokens', () => {
     const ids = ALL_PROMPTS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ALL_PROMPTS.length).toBeGreaterThanOrEqual(320);
+    expect(ALL_PROMPTS.length).toBeGreaterThanOrEqual(500);
 
-    expect(CHILL_PROMPTS.length).toBeGreaterThanOrEqual(80);
-    expect(ROWDY_PROMPTS.length).toBeGreaterThanOrEqual(80);
-    expect(WASTED_PROMPTS.length).toBeGreaterThanOrEqual(80);
-    expect(DIRTY_PROMPTS.length).toBeGreaterThanOrEqual(80);
+    expect(CHILL_PROMPTS.length).toBeGreaterThanOrEqual(125);
+    expect(ROWDY_PROMPTS.length).toBeGreaterThanOrEqual(125);
+    expect(WASTED_PROMPTS.length).toBeGreaterThanOrEqual(125);
+    expect(DIRTY_PROMPTS.length).toBeGreaterThanOrEqual(125);
 
     for (const lvl of [1, 2, 3, 4] as Level[]) {
-      expect(ALL_PROMPTS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(80);
+      expect(ALL_PROMPTS.filter((p) => p.level === lvl).length).toBeGreaterThanOrEqual(125);
     }
 
     const validTags = new Set<string>(TAGS.map((t) => t.id));
@@ -77,6 +77,21 @@ describe('never-have-i content sanity', () => {
         expect(p.drink.k).toBe('sip');
         if (p.drink.k === 'sip') expect(p.drink.n).toBeGreaterThanOrEqual(1);
       }
+    }
+  });
+
+  it('has no duplicate prompts after lowercasing and stripping punctuation', () => {
+    const norm = (text: string) =>
+      text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const seen = new Map<string, string>();
+    for (const p of ALL_PROMPTS) {
+      const key = norm(p.text);
+      expect(seen.has(key), `duplicate prompt text: ${p.id} vs ${seen.get(key)}`).toBe(false);
+      seen.set(key, p.id);
     }
   });
 });
