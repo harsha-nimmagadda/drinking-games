@@ -546,6 +546,9 @@ describe('bus-ride robustness', () => {
   it('dares have unique ids, known tokens, valid tags', () => {
     const ids = DARES.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect(DARES.filter((p) => p.level === 4).length).toBeGreaterThanOrEqual(40);
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(DARES.map((p) => norm(p.text))).size).toBe(DARES.length);
     const tags = new Set<string>(TAGS.map((t) => t.id));
     const tokens = new Set<string>(TOKENS);
     for (const p of DARES) {
