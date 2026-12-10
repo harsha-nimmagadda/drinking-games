@@ -42,9 +42,11 @@ function must(s: PHState, seat: number, a: PHAction, now = T0): PHState {
 }
 
 describe('power-hour twist content', () => {
-  it('has >= 25 original twists per level, unique ids, known tokens and tags, drinks only where used', () => {
+  it('has >= 45 original twists per level, unique ids, known tokens and tags, drinks only where used', () => {
     expect(new Set(TWISTS.map((t) => t.id)).size).toBe(TWISTS.length);
-    for (const lvl of [1, 2, 3, 4] as Level[]) expect(TWISTS.filter((t) => t.level === lvl).length).toBeGreaterThanOrEqual(25);
+    for (const lvl of [1, 2, 3, 4] as Level[]) expect(TWISTS.filter((t) => t.level === lvl).length).toBeGreaterThanOrEqual(45);
+    const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+    expect(new Set(TWISTS.map((t) => norm(t.text))).size).toBe(TWISTS.length);
     const validTags = new Set<string>(TAGS.map((t) => t.id));
     const tokens = new Set<string>(TOKENS);
     for (const t of TWISTS) {
