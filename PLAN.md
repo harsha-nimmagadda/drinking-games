@@ -36,7 +36,13 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
     waters for the tally; every game still has to supply them during its own polish).
   - Landscape phones: board left, prompt and buttons right. Large pieces (cards, wheel, dice, timer ring) still need
     their own landscape sizes in each game's polish.
-- **Next: Drink or Dare** (ask first).
+- Family kit: `src/kits/say-it/` (`FitText`, `LevelControl`, `DrinkSheet`, `calm()`). Structure only; each game styles `si-*`.
+- Kenney blocks automated downloads and there is no audio or image converter here, so sounds are synthesised and
+  textures are drawn in SVG/CSS. Fonts come from `@fontsource/*` (import only the `latin-*` files).
+- Status per game (each game edits only its own line):
+  - Drink or Dare: in progress (2026-12-24).
+  - Never Have I Ever: in progress in its own worktree (2026-12-24).
+  - Most Likely To: in progress in its own worktree (2026-12-24).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.

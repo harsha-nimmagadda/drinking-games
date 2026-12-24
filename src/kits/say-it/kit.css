@@ -1,0 +1,20 @@
+/* Say It or Sip It kit: structure only. Colours come from the game's own theme variables. */
+.si-scrolls { overflow-y: auto; }
+
+.si-level { display: inline-flex; align-items: center; flex: none; }
+.si-level-btn { width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 1.5rem; font-weight: 800; line-height: 1; }
+.si-level-btn:disabled { opacity: .35; }
+.si-level-name { min-width: 4.6em; text-align: center; font-weight: 800; }
+
+.si-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.si-tile { display: flex; min-width: 0; min-height: 48px; border: 2px solid var(--border-soft); border-radius: 6px; background: var(--panel); color: var(--text); }
+.si-tile.on { border-color: var(--accent); }
+.si-tile-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; background: transparent; color: inherit; text-align: left; }
+.si-tile-main:disabled { cursor: default; }
+.si-tile .avatar { --av: var(--ink); }
+.si-tile-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.si-tile-name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-tile-say { font-size: .78rem; color: var(--dim); }
+.si-tile.on .si-tile-say { color: inherit; font-weight: 700; }
+.si-tile-water { flex: none; width: 44px; border: 0; border-left: 1px solid var(--border-soft); background: transparent; filter: grayscale(1); opacity: .7; }
+.si-tile-water.on { filter: none; opacity: 1; }

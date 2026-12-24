@@ -3,6 +3,7 @@ import { drinkUnits, scaleDrink, TAGS, TOKENS, type Level, type NightRules, type
 import game from '../src/games/drink-or-dare';
 import {
   apply,
+  honours,
   init,
   leave,
   parseAction,
@@ -72,6 +73,52 @@ describe('drink-or-dare content sanity', () => {
 });
 
 describe('drink-or-dare engine rules', () => {
+  it('recycles a deck that runs out instead of ending the match, oldest cards first', () => {
+    let s = init(players(2), mkSettings({ rounds: 'endless', ramp: false, cheersEvery: 0 }, { level: 1, water: false }), 3, T0);
+    const deck = TRUTHS.filter((p) => p.level === 1 && (p.min ?? 1) <= 2).length;
+    const order: string[] = [];
+    for (let i = 0; i < deck * 2 + 5; i++) {
+      s = must(s, s.actor, { t: 'choose', kind: 'truth' });
+      expect(s.card!.kind).toBe('truth');
+      expect(s.card!.level).toBe(1);
+      order.push(s.card!.id);
+      s = must(s, s.actor, { t: 'done' });
+    }
+    expect(s.phase).toBe('pick');
+    expect(new Set(order.slice(0, deck)).size).toBe(deck);
+    for (let i = deck; i < order.length; i++) {
+      expect(order.slice(i - Math.floor(deck / 2) + 1, i)).not.toContain(order[i]); // no quick repeats
+    }
+    expect(s.usedIds.length).toBeLessThanOrEqual(deck);
+  });
+
+  it('keeps the latest cards for the wall, the boldest per player, and counts shots and waters', () => {
+    let s = init(players(2), mkSettings({ rounds: 10, ramp: false, cheersEvery: 0 }, { water: false }), 11, T0);
+    const a = s.actor;
+    const b = 1 - a;
+    const withCard = (st: DoDState, drink: NonNullable<DoDState['card']>['drink']): DoDState => ({ ...st, card: { ...st.card!, drink } });
+    s = must(s, a, { t: 'choose', kind: 'dare' });
+    const dare = s.card!.id;
+    s = must(s, a, { t: 'done' });
+    s = must(withCard(must(s, b, { t: 'choose', kind: 'dare' }), { k: 'shot' }), b, { t: 'refuse' });
+    s = must(s, a, { t: 'choose', kind: 'truth' });
+    s = must(s, a, { t: 'done' });
+    s = must(withCard(must(s, b, { t: 'choose', kind: 'truth' }), { k: 'finish' }), b, { t: 'refuse', water: true });
+    expect(s.wall.map((w) => w.how)).toEqual(['done', 'refused', 'done', 'water']);
+    expect(s.best[a]!.id).toBe(dare); // a dare beats a later truth
+    expect(s.best[b]).toBeNull();
+    const sum = summary(publicView(s));
+    expect(sum.counts!.shots![b]).toBe(1);
+    expect(sum.counts!.finishes![b]).toBe(0);
+    expect(sum.counts!.waters![b]).toBe(1);
+    expect(sum.drinks![b]).toBe(4);
+    expect(honours(publicView(s))).toEqual({ headliners: [a], shredders: [b], clean: [a] });
+    s = must(s, a, { t: 'end' });
+    const out = summary(publicView(s)).outcome!;
+    expect(out.winners).toEqual([]);
+    expect(out.text).toContain(`{seat:${a}}`);
+  });
+
   it('turn order goes around the table in seat order from a random first player, never repeating cards', () => {
     let s = init(players(4), mkSettings({ rounds: 3, cheersEvery: 0 }, { water: false }), 42, T0);
     const seenActors: number[] = [];
@@ -232,6 +279,8 @@ describe('drink-or-dare engine rules', () => {
     bad((v) => (v.priv = { secret: 1 }));
     bad((v) => (v.pub.n = 1));
     bad((v) => (v.pub.phase = 'bogus'));
+    bad((v) => (v.pub.best = []));
+    bad((v) => (v.pub.wall = [{ id: 'nope', kind: 'dare', seat: 0, target: null, how: 'done' }]));
     bad((v) => (v.pub.card.id = 'does-not-exist'));
     bad((v) => (v.pub.drinks = [0]));
     expect(parseView(null)).toBeNull();
