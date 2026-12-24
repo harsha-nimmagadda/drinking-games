@@ -46,7 +46,9 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
   - Most Likely To: done (2026-12-24). Awards night: ballots read one by one, then the envelope; programme as results. If a player
     leaves mid-vote everyone's ballot reopens, so the public view never hints who voted for them. Not tried: real phones, sounds by ear.
   - Bus Ride: in progress (2026-12-24).
-  - Ring of Rules: in progress (2026-12-24).
+  - Ring of Rules: done (2026-12-24). Oak tavern table: touch any card in the ring to pull it, a tankard fills with every king, house
+    rules are carved on a board you can always open. The host may tap for a player who is away. Only the slots left in the ring are
+    public, never the order of the deck. Not tried: real phones, sounds by ear.
   - Spin & Sip: in progress (2026-12-24).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,

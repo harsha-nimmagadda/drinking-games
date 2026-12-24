@@ -10,7 +10,9 @@ import {
   parseView,
   privateView,
   publicView,
+  skip,
   summary,
+  waitSeat,
   type RorAction,
   type RorSettings,
   type RorState,
@@ -23,6 +25,8 @@ import { MatchRunner } from '../src/shell/runner';
 
 const players = (n: number): PlayerInfo[] => Array.from({ length: n }, (_, i) => ({ seat: i, name: `P${i}`, kind: 'human' }));
 const T0 = 1_000_000;
+/** A new match with seat 0 up first (the real starter is random). */
+const start = (n: number, set: RorSettings, seed: number): RorState => ({ ...init(players(n), set, seed, T0), actor: 0 });
 
 const mkSettings = (over: Partial<RorSettings> = {}, nightOver: Partial<NightRules> = {}): RorSettings => ({
   preset: 'classic',
@@ -47,7 +51,10 @@ function rig(s: RorState, rank: number): RorState {
 
 /** Draw rank `rank` as the current actor. */
 const drawRank = (s: RorState, rank: number) => must(rig(s, rank), s.actor, { t: 'draw' });
-const cheers = (s: RorState, water?: number[]) => must(s, s.actor, water ? { t: 'cheers', water } : { t: 'cheers' });
+const cheers = (s: RorState, water: number[] = []) => {
+  for (const seat of water) s = must(s, seat, { t: 'water', seat, on: true });
+  return must(s, waitSeat(s), { t: 'cheers' });
+};
 
 /** Resolve whatever is open so the next player can draw. */
 function finishTurn(s: RorState): RorState {
@@ -102,7 +109,8 @@ describe('ring-of-rules deck', () => {
     expect(new Set(a.deck.map((x) => `${x.r}${x.s}`)).size).toBe(52);
 
     // No kings are drawn so the cup is never finished: remove them first.
-    let s: RorState = { ...a, deck: a.deck.filter((x) => x.r !== 13).slice(0, 40) };
+    const deck = a.deck.filter((x) => x.r !== 13).slice(0, 40);
+    let s: RorState = { ...a, actor: 0, deck, slots: deck.map((_, i) => i) };
     let draws = 0;
     const seen: number[] = [];
     while (s.phase !== 'over' && draws < 100) {
@@ -130,13 +138,13 @@ describe('ring-of-rules deck', () => {
     expect(s.phase).toBe('over');
     expect(s.endReason).toBe('cup');
     expect(s.kings).toBe(4);
-    expect(s.finisher).not.toBeNull();
+    expect(s.cup!.drank).toContain(s.cup!.drawer);
     expect(s.deck.length).toBeLessThan(52);
   });
 });
 
 describe('ring-of-rules rules', () => {
-  const fresh = (n = 4, over: Partial<RorSettings> = {}, night: Partial<NightRules> = {}) => init(players(n), mkSettings(over, night), 5, T0);
+  const fresh = (n = 4, over: Partial<RorSettings> = {}, night: Partial<NightRules> = {}) => start(n, mkSettings(over, night), 5);
 
   it('4th king makes the drawer finish the cup and ends the game', () => {
     let s = fresh(3);
@@ -155,7 +163,8 @@ describe('ring-of-rules rules', () => {
     s = cheers(s);
     expect(s.phase).toBe('over');
     expect(s.endReason).toBe('cup');
-    expect(s.finisher).toBe(drawer);
+    expect(s.cup).toEqual({ drawer, drank: [drawer] });
+    expect(summary(publicView(s)).counts!.finishes![drawer]).toBe(1);
     expect(s.drinks[drawer]).toBe(drinkUnits({ k: 'finish' }));
     const out = summary(publicView(s)).outcome!;
     expect(out.winners).toEqual([]); // nobody wins for drinking most
@@ -193,8 +202,12 @@ describe('ring-of-rules rules', () => {
   it('water swaps count 0 units and only for pending drinkers', () => {
     let s = drawRank(fresh(3), 3);
     const me = s.actor;
-    s = cheers(s, [me, 2, 99 % 3]);
+    expect(apply(s, me, { t: 'water', seat: 2, on: true }, T0)).toBeNull(); // not drinking
+    expect(apply(s, 2, { t: 'water', seat: me, on: true }, T0)).toBeNull(); // only the drinker, the drawer or the host
+    s = cheers(s, [me]);
     expect(s.drinks[me]).toBe(0);
+    expect(summary(publicView(s)).counts!.waters![me]).toBe(1);
+    expect(s.last).toMatchObject({ drank: [], water: [me] });
   });
 
   it('floor / sky / categories: loser is picked from live seats only, mates drink with them', () => {
@@ -319,7 +332,7 @@ describe('ring-of-rules rules', () => {
     expect(seen('wild', 3, night({}))).toEqual(new Set(['w3', 'w3-spill']));
     // 3 in Wild is a shot (or sips when shots are off)
     expect(RULE_BY_ID.get('w3')!.drink).toEqual({ k: 'shot' });
-    const s = drawRank(init(players(3), mkSettings({ preset: 'wild' }, { shots: false }), 2, T0), 3);
+    const s = drawRank(start(3, mkSettings({ preset: 'wild' }, { shots: false }), 2), 3);
     expect(s.rule!.drink!.k).toBe('sip');
 
     // never violates level / nope over many seeds
@@ -342,7 +355,7 @@ describe('ring-of-rules rules', () => {
 });
 
 describe('ring-of-rules legality', () => {
-  const fresh = (n = 4) => init(players(n), mkSettings(), 5, T0);
+  const fresh = (n = 4) => start(n, mkSettings(), 5);
 
   it('rejects drawing out of turn, in the wrong phase and unknown / dead seats', () => {
     const s = fresh(3);
@@ -365,11 +378,12 @@ describe('ring-of-rules legality', () => {
   });
 
   it('parseAction and parseView reject junk, and views round-trip', () => {
-    for (const bad of [null, 1, {}, { t: 'x' }, { t: 'pick' }, { t: 'pick', seat: 16 }, { t: 'pick', seat: 'a' }, { t: 'cheers', water: 'x' }, { t: 'penalty', why: 'nope', seat: 1 }, { t: 'penalty', why: 'thumb' }]) {
+    for (const bad of [null, 1, {}, { t: 'x' }, { t: 'pick' }, { t: 'pick', seat: 16 }, { t: 'pick', seat: 'a' }, { t: 'water', seat: 1 }, { t: 'draw', at: 52 }, { t: 'penalty', why: 'nope', seat: 1 }, { t: 'penalty', why: 'thumb' }]) {
       expect(parseAction(bad)).toBeNull();
     }
     expect(parseAction({ t: 'draw' })).toEqual({ t: 'draw' });
-    expect(parseAction({ t: 'cheers', water: [1, 1, 2] })).toEqual({ t: 'cheers', water: [1, 2] });
+    expect(parseAction({ t: 'draw', at: 7 })).toEqual({ t: 'draw', at: 7 });
+    expect(parseAction({ t: 'water', seat: 2, on: true })).toEqual({ t: 'water', seat: 2, on: true });
 
     let s = drawRank({ ...fresh(4), mates: [[0, 1]] }, 3);
     const good = JSON.parse(JSON.stringify({ pub: publicView(s), priv: privateView() }));
@@ -391,6 +405,12 @@ describe('ring-of-rules legality', () => {
     bad((v) => (v.pub.card.r = 14));
     bad((v) => (v.pub.pending.seats = [9]));
     bad((v) => (v.pub.drinks = [0]));
+    bad((v) => (v.pub.ring = [0, 1]));
+    bad((v) => (v.pub.ring[0] = v.pub.ring[1]));
+    bad((v) => (v.pub.stats.shots = [1]));
+    bad((v) => (v.pub.pending.water = [9]));
+    bad((v) => (v.pub.last = { card: { r: 1, s: 'S' } }));
+    bad((v) => (v.pub.cup = { drawer: 9, drank: [] }));
     bad((v) => (v.pub.kings = 5));
     bad((v) => (v.pub.mates = [[1, 1]]));
     bad((v) => (v.pub.custom = [{ text: '', by: 0 }]));
@@ -451,6 +471,142 @@ describe('ring-of-rules legality', () => {
   });
 });
 
+describe('ring-of-rules polish fixes', () => {
+  const wild = (n: number, seed = 5) => start(n, mkSettings({ preset: 'wild' }, { level: 4 }), seed);
+  /** Draw until this exact rule comes up (a rank has several in Wild). */
+  function drawRule(s: RorState, id: string): RorState {
+    for (let seed = 1; seed < 500; seed++) {
+      const next = drawRank({ ...s, rng: seed }, RULE_BY_ID.get(id)!.rank);
+      if (next.rule!.id === id) return next;
+    }
+    throw new Error(`never drew ${id}`);
+  }
+
+  it('picks the starter with the seeded rng', () => {
+    const starters = Array.from({ length: 60 }, (_, seed) => init(players(4), mkSettings(), seed, T0).actor);
+    expect(new Set(starters)).toEqual(new Set([0, 1, 2, 3]));
+    expect(init(players(4), mkSettings(), 9, T0).actor).toBe(init(players(4), mkSettings(), 9, T0).actor);
+  });
+
+  it('Reverse Cascade really goes the other way, past players who left', () => {
+    expect(drawRule({ ...wild(5), actor: 2 }, 'w1-rev').pending!.seats).toEqual([2, 1, 0, 4, 3]);
+    expect(drawRule({ ...wild(5), actor: 2 }, 'w1').pending!.seats).toEqual([2, 3, 4, 0, 1]);
+    expect(drawRule({ ...leave(wild(5), 1, T0)!, actor: 2 }, 'w1-rev').pending!.seats).toEqual([2, 0, 4, 3]);
+  });
+
+  it('seat-swap mates split up on the next 8, other mates stay', () => {
+    let s = must(drawRule(wild(4), 'w8'), 0, { t: 'pick', seat: 3 });
+    s = must(drawRule(s, 'w8-swap'), 1, { t: 'pick', seat: 2 });
+    expect(s.mates).toEqual([[0, 3], [1, 2]]);
+    expect(s.swap).toEqual([1, 2]);
+    s = drawRule(s, 'w8');
+    expect(s.mates).toEqual([[0, 3]]);
+    expect(s.swap).toBeNull();
+    expect(s.split).toEqual([1, 2]);
+    expect(parseView(JSON.parse(JSON.stringify({ pub: publicView(s), priv: null })))).not.toBeNull();
+    s = must(s, 2, { t: 'pick', seat: 1 }); // free to pair up again, for good this time
+    expect(s.split).toBeNull();
+    expect(drawRule(s, 'w8').mates).toEqual([[0, 3], [2, 1]]);
+  });
+
+  it('says plainly who loses On Your Feet', () => {
+    expect(RULE_BY_ID.get('w6-stand')!.text).not.toMatch(/last person standing/i);
+  });
+
+  it('pulls the touched card out of the ring and never shows the order of the deck', () => {
+    const s = start(3, mkSettings(), 5);
+    const card = s.deck[17]!;
+    const next = must(s, 0, { t: 'draw', at: 17 });
+    expect(next.card).toEqual(card);
+    expect(next.from).toBe(17);
+    const pub = publicView(next);
+    expect(pub.ring).toHaveLength(51);
+    expect(pub.ring).not.toContain(17);
+    expect(apply({ ...next, phase: 'draw' }, 0, { t: 'draw', at: 17 }, T0)).toBeNull(); // already gone
+    expect(pub).not.toHaveProperty('deck');
+    expect(pub).not.toHaveProperty('slots');
+    expect(pub).not.toHaveProperty('rng');
+    // The same view comes out whatever the hidden order is.
+    expect(publicView({ ...next, deck: next.deck.slice().reverse() })).toEqual(pub);
+  });
+
+  it('takes back a wrong tap before anybody drinks', () => {
+    const asked = drawRank(start(3, mkSettings(), 5), 4);
+    const picked = must(asked, 0, { t: 'pick', seat: 2 });
+    expect(picked.stats.lost).toEqual([0, 0, 1]);
+    const back = must(picked, 0, { t: 'back' });
+    expect(back.phase).toBe('rule');
+    expect(back.stats.lost).toEqual([0, 0, 0]);
+    expect(apply(drawRank(start(3, mkSettings(), 5), 3), 0, { t: 'back' }, T0)).toBeNull(); // nothing was picked
+    const boss: RorState = { ...start(3, mkSettings(), 5), thumb: { seat: 1, drink: { k: 'sip', n: 2 } } };
+    const pen = must(boss, 1, { t: 'penalty', why: 'thumb', seat: 2 });
+    expect(must(pen, 0, { t: 'back' })).toEqual(boss);
+  });
+
+  it('the only drinker may confirm for themself, bystanders may not', () => {
+    const s = must(drawRank({ ...start(4, mkSettings(), 5), actor: 1 }, 2), 1, { t: 'pick', seat: 3 });
+    expect(apply(s, 2, { t: 'cheers' }, T0)).toBeNull();
+    expect(must(s, 3, { t: 'cheers' }).drinks).toEqual([0, 0, 0, 2]);
+  });
+
+  it('skip() moves on from the drawer in every phase and nobody drinks for it', () => {
+    const base: RorState = { ...start(4, mkSettings(), 5), actor: 1 };
+    const phases = [base, drawRank(base, 1), drawRank(base, 13), ...[2, 4, 5, 8, 9, 10, 11].map((r) => drawRank(base, r)), must(drawRank(base, 2), 1, { t: 'pick', seat: 2 })];
+    for (const s of phases) {
+      expect(summary(publicView(s)).toAct).toEqual([1]);
+      expect(skip(s, 2, T0)).toBeNull();
+      const next = skip(s, 1, T0)!;
+      expect([next.phase, next.actor]).toEqual(['draw', 2]);
+      expect(next.drinks).toEqual([0, 0, 0, 0]);
+    }
+    const last = skip(drawRank({ ...base, kings: 3 }, 13), 1, T0)!;
+    expect(last.phase).toBe('over');
+    expect(last.cup).toEqual({ drawer: 1, drank: [] });
+    expect(summary(publicView(last)).outcome!.text).toContain('nobody drank');
+  });
+
+  it('when the drawer leaves, the others keep their drink and the host confirms it', () => {
+    const base: RorState = { ...start(4, mkSettings(), 5), actor: 1 };
+    let s = leave(must(drawRank(base, 2), 1, { t: 'pick', seat: 3 }), 1, T0)!;
+    expect(s.pending!.seats).toEqual([3]);
+    expect(summary(publicView(s)).toAct).toEqual([0]);
+    s = must(s, 0, { t: 'cheers' });
+    expect(s.drinks).toEqual([0, 0, 0, 2]);
+    expect([s.phase, s.actor]).toEqual(['draw', 2]);
+    // The drawer drank alone: straight on to the next player.
+    expect(leave(drawRank(base, 3), 1, T0)).toMatchObject({ phase: 'draw', actor: 2 });
+    // A penalty is open when the person about to draw leaves: afterwards the next player draws.
+    const pen = must({ ...base, thumb: { seat: 0, drink: { k: 'sip', n: 2 } } }, 0, { t: 'penalty', why: 'thumb', seat: 3 });
+    expect(must(leave(pen, 1, T0)!, 0, { t: 'cheers' })).toMatchObject({ phase: 'draw', actor: 2 });
+  });
+
+  it('the fourth king leaves: a mate still drinks the Cup, or nobody does', () => {
+    const base: RorState = { ...start(4, mkSettings(), 5), actor: 1, kings: 3 };
+    expect(leave(drawRank(base, 13), 1, T0)).toMatchObject({ phase: 'over', endReason: 'cup', cup: { drawer: 1, drank: [] } });
+    const s = leave(drawRank({ ...base, mates: [[1, 2]] }, 13), 1, T0)!;
+    expect(s.phase).toBe('drink');
+    const over = must(s, 0, { t: 'cheers' });
+    expect(over.cup).toEqual({ drawer: 1, drank: [2] });
+    expect(over.drinks).toEqual([0, 0, 6, 0]);
+    expect(summary(publicView(over)).outcome!.text).toBe('{seat:1} drew the fourth king, but {seat:2} drank the Cup.');
+  });
+
+  it('never offers or accepts a player who left, and ends their seat swap', () => {
+    let s = must(drawRule(wild(4), 'w8-swap'), 0, { t: 'pick', seat: 2 });
+    s = leave(s, 2, T0)!;
+    expect(s.mates).toEqual([]);
+    expect(s.swap).toBeNull();
+    for (const id of ['w2', 'w4', 'w8']) expect(apply(drawRule(s, id), 1, { t: 'pick', seat: 2 }, T0)).toBeNull();
+    const boss: RorState = { ...s, quiz: { seat: 0, drink: { k: 'sip', n: 2 } } };
+    expect(apply(boss, 0, { t: 'penalty', why: 'quiz', seat: 2 }, T0)).toBeNull();
+  });
+
+  it('counts shots for the tally', () => {
+    const s = cheers(drawRule(wild(2), 'w3'));
+    expect(summary(publicView(s)).counts).toEqual({ shots: [1, 0], finishes: [0, 0], waters: [0, 0] });
+  });
+});
+
 describe('ring-of-rules full matches (MatchRunner)', () => {
   for (const n of [2, 6, 16]) {
     for (const preset of ['classic', 'wild'] as const) {
@@ -463,9 +619,11 @@ describe('ring-of-rules full matches (MatchRunner)', () => {
           expect(parseView(JSON.parse(JSON.stringify(r.view(0))))).not.toBeNull();
           if (pub.phase === 'draw') {
             if (pub.thumb && guard % 3 === 0) expect(r.submit(0, { t: 'penalty', why: 'thumb', seat: (pub.thumb.seat + 1) % n })).toBe(true);
-            else expect(r.submit(pub.actor, { t: 'draw' })).toBe(true);
+            else expect(r.submit(pub.actor, { t: 'draw', at: pub.ring[guard % pub.ring.length]! })).toBe(true);
           } else if (pub.phase === 'drink') {
-            expect(r.submit(pub.actor, { t: 'cheers', water: guard % 5 === 0 ? [pub.pending!.seats[0]!] : [] })).toBe(true);
+            const w = pub.pending!.seats[0]!;
+            if (guard % 5 === 0) expect(r.submit(w, { t: 'water', seat: w, on: true })).toBe(true);
+            expect(r.submit(pub.actor, { t: 'cheers' })).toBe(true);
           } else {
             const kind = RULE_BY_ID.get(pub.rule!.id)!.kind;
             const a: RorAction =
