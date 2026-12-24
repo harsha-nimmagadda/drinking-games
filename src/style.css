@@ -525,7 +525,7 @@ textarea.pk-input { min-height: 96px; }
   .match .mbar-title h2 { font-size: 1.05rem; }
   .match .mbar-status { font-size: .78rem; }
   .match .icon-btn { width: 38px; height: 38px; }
-  .match > .strip { grid-area: 1 / 3; align-self: center; padding: 6px 10px 2px; min-width: 0; }
+  .match > .strip { grid-area: 1 / 3; align-self: center; padding: 6px 0 2px; margin: 0 10px; width: auto; min-width: 0; }
   .match > .banner { grid-area: 2 / 1 / 3 / -1; }
   .match > .idle-bar { grid-area: 3 / 1 / 4 / -1; }
   .match > .stage-wrap { grid-area: 4 / 1 / 5 / -1; min-width: 0; }

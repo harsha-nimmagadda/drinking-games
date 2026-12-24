@@ -1,374 +1,292 @@
-import {
-  drinkChip,
-  DrinkCard,
-  drinkText,
-  fill,
-  levelBadge,
-  scaleDrink,
-  WhoDrinks,
-  type Drink,
-} from '../../drink';
-import {
-  avatar,
-  bigButton,
-  buttonRow,
-  injectStyle,
-  note,
-  PartyScreen,
-  promptCard,
-  scoreboard,
-} from '../../party/kit';
-import { seatColor } from '../../party/colors';
+/**
+ * Drink or Dare: gig posters pasted on a wall. Picking peels a poster off, a finished card gets a stamp, a refused one
+ * is torn in half, and what is left of the last few stays on the wall behind the next.
+ */
+import { drinkText, scaleDrink, type Drink } from '../../drink';
+import { calm, DrinkSheet, FitText, LevelControl } from '../../kits/say-it/kit';
+import { bigButton, buttonRow, note, PartyScreen } from '../../party/kit';
 import { h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import type { DoDAction, DoDPriv, DoDPub, DoDSettings, DoDView } from './engine';
-import { PROMPT_BY_ID } from './prompts';
+import type { DoDAction, DoDPriv, DoDPub, DoDSettings, PastCard } from './engine';
+import { buildPoster, cardText, HEADS, type Poster } from './poster';
+import { resultsWall } from './results';
+import { sounds } from './sounds';
 
-const CSS = `
-.dod .dod-turn {
-  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
-  padding: 10px 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--border-soft);
-}
-.dod .dod-turn-name { font-family: var(--font-display); font-size: 1.25rem; font-weight: 900; color: var(--text); }
-.dod .dod-turn-sub { font-size: .88rem; color: var(--dim); font-weight: 700; }
-.dod .dod-lvl-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border-soft);
-}
-.dod .dod-lvl-info { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 700; color: var(--dim); }
-.dod .dod-lvl-btns { display: flex; gap: 6px; }
-.dod .dod-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.dod .dod-group-list { display: flex; flex-direction: column; gap: 8px; }
-.dod .dod-group-row {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px 12px; border-radius: 18px; background: var(--panel); border: 2px solid var(--border-soft);
-}
-.dod .dod-group-row.drank { border-color: var(--accent); background: rgba(255, 182, 39, .1); }
-.dod .dod-group-row .avatar { --av: var(--ink); }
-.dod .dod-group-name { flex: 1; min-width: 7ch; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dod .dod-group-pick.on { border-color: var(--accent); background: rgba(255, 182, 39, .2); color: var(--accent); }
-.dod .dod-water-btn.on { border-color: var(--lvl-1); background: rgba(79, 209, 197, .2); color: var(--lvl-1); }
-.dod .dod-water-refuse { min-height: 44px; }
-`;
+/** Ignore taps this soon after the screen changed: the buttons under a fast double tap have moved. */
+const GUARD_MS = 380;
+const GHOST_MS = 900;
 
 export function createUI(ctx: UICtx<DoDAction, DoDSettings>): GameUI<DoDPub, DoDPriv> {
-  injectStyle('drink-or-dare', CSS);
+  const { players } = ctx;
+  const nameOf = (s: Seat) => players[s]?.name ?? `Player ${s + 1}`;
   const scr = new PartyScreen(ctx.mount, { className: 'dod' });
-  const cardView = new DrinkCard();
-  const whoDrinks = new WhoDrinks();
-  const names = ctx.players.map((p) => p.name);
-  const nameOf = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
 
-  let lastCardKey = '';
-  let groupDrank = new Set<Seat>();
-  let groupWater = new Set<Seat>();
-  let lastView: { view: DoDView; viewer: Seat | null; canAct: boolean } | null = null;
+  const lastSlip = h('div', { class: 'dod-last', attrs: { role: 'status' } });
+  const level = new LevelControl((delta) => {
+    ctx.sound('click');
+    ctx.act({ t: 'level', delta }, ctx.localSeats[0]);
+  });
+  scr.el.querySelector('.pk-head')!.replaceChildren(lastSlip, level.el);
 
-  const actAs = (a: DoDAction, seat: Seat) => ctx.act(a, seat);
-  const anyLocalSeat = (): Seat => ctx.localSeats[0] ?? 0;
+  const layers = h('div', { class: 'dod-layers', attrs: { 'aria-hidden': 'true' } });
+  const front = h('div', { class: 'dod-front' });
+  const wall = h('div', { class: 'dod-wall' }, layers, front);
+  scr.setBody(wall);
 
-  function levelBar(pub: DoDPub, allowNudge: boolean): HTMLElement {
-    const down = h('button', {
-      class: 'btn tiny',
-      text: '❄️ Calm down',
-      attrs: { type: 'button' },
-      on: { click: () => actAs({ t: 'level', delta: -1 }, anyLocalSeat()) },
-    });
-    down.disabled = !allowNudge || pub.level <= 1;
+  const sheetHead = h('div', { class: 'dod-sheet-head' });
+  const sheet = new DrinkSheet(() => syncConfirm());
+  const sheetBox = h('div', { class: 'dod-sheet' }, sheetHead, sheet.el);
 
-    const up = h('button', {
-      class: 'btn tiny',
-      text: '🔥 Turn it up',
-      attrs: { type: 'button' },
-      on: { click: () => actAs({ t: 'level', delta: 1 }, anyLocalSeat()) },
-    });
-    up.disabled = !allowNudge || pub.level >= pub.maxLevel;
+  let fit: FitText | null = null;
+  let shown = '';
+  let prev: DoDPub | null = null;
+  let changedAt = -1e9;
+  let confirm: HTMLButtonElement | null = null;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
 
-    return h(
-      'div',
-      { class: 'dod-lvl-bar' },
-      h('div', { class: 'dod-lvl-info' }, h('span', { text: 'Level:' }), levelBadge(pub.level)),
-      h('div', { class: 'dod-lvl-btns' }, down, up),
+  const later = (ms: number, fn: () => void) => {
+    const t = setTimeout(() => (timers.delete(t), fn()), ms);
+    timers.add(t);
+  };
+
+  /** Play a button's sound and act, unless the screen changed under the finger. */
+  const act = (a: DoDAction, seat: Seat, sound?: () => void) => () => {
+    if (performance.now() - changedAt < GUARD_MS) return;
+    sound?.();
+    ctx.act(a, seat);
+  };
+
+  /** Move what is on the wall now into a ghost that stamps, tears or peels away while the next thing goes up. */
+  function leaveGhost(how: PastCard['how'] | 'peel' | 'fade'): void {
+    const old = front.firstElementChild as HTMLElement | null;
+    if (!old || calm()) return;
+    wall.querySelector('.dod-ghost')?.remove();
+    const ghost = h('div', { class: `dod-ghost g-${how}`, attrs: { 'aria-hidden': 'true', inert: '' } });
+    if (how === 'refused' || how === 'water') {
+      for (const half of ['l', 'r']) {
+        const piece = old.cloneNode(true) as HTMLElement;
+        piece.classList.add('dod-half', half);
+        piece.classList.remove('enter');
+        ghost.append(piece);
+      }
+    } else {
+      old.classList.remove('enter');
+      ghost.append(old);
+      if (how === 'done' || how === 'group') ghost.append(h('span', { class: 'dod-stamp', text: how === 'done' ? 'Done!' : 'Cheers!' }));
+    }
+    wall.append(ghost);
+    later(GHOST_MS, () => ghost.remove());
+  }
+
+  function paste(el: HTMLElement, wait: boolean): void {
+    el.classList.add('enter');
+    if (wait && !calm()) el.classList.add('late');
+    front.replaceChildren(el);
+  }
+
+  function pastePoster(p: Poster, wait: boolean): void {
+    paste(p.el, wait);
+    fit?.destroy();
+    fit = new FitText(p.box, p.text, { min: 17, max: 76 });
+    fit.fit();
+  }
+
+  /** The remains of the last few posters, sticking out behind the front one. */
+  function drawLayers(pub: DoDPub): void {
+    layers.replaceChildren(
+      ...pub.wall.slice(-4).map((c, i) => {
+        const el = h('div', { class: `dod-layer k-${c.kind}${c.how === 'refused' || c.how === 'water' ? ' torn' : ''}` }, h('span', { text: HEADS[c.kind] }));
+        const k = pub.turnCount - pub.wall.slice(-4).length + i;
+        el.style.setProperty('--r', `${((k * 53) % 13) - 6}deg`);
+        el.style.setProperty('--x', `${((k * 37) % 17) - 8}%`);
+        el.style.setProperty('--y', `${((k * 29) % 11) - 5}%`);
+        return el;
+      }),
     );
   }
 
-  function renderGroupPicker(pub: DoDPub, drink: Drink, allowAct: boolean): HTMLElement {
-    const live = ctx.players.filter((p) => !pub.gone[p.seat]);
-    const allSelected = live.length > 0 && live.every((p) => groupDrank.has(p.seat));
+  function lastText(pub: DoDPub): string {
+    const c = pub.wall[pub.wall.length - 1];
+    if (!c) return '';
+    const who = nameOf(c.seat);
+    switch (c.how) {
+      case 'done':
+        return c.kind === 'truth' ? `✓ ${who} told the truth` : `✓ ${who} did the dare`;
+      case 'refused':
+        return `✂ ${who} tore it up and drank`;
+      case 'water':
+        return `✂ ${who} tore it up: water`;
+      case 'group':
+        return `✓ Everyone card done`;
+    }
+  }
 
-    const toggleAll = h('button', {
-      class: 'btn tiny',
-      text: allSelected ? 'Clear all' : 'Everyone drank',
-      attrs: { type: 'button' },
-      on: {
-        click: () => {
-          if (allSelected) {
-            groupDrank.clear();
-            groupWater.clear();
-          } else {
-            for (const p of live) groupDrank.add(p.seat);
-          }
-          if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-        },
-      },
-    });
-    toggleAll.disabled = !allowAct;
+  function syncConfirm(): void {
+    if (!confirm || prev?.phase !== 'card') return;
+    const n = sheet.drank.length;
+    confirm.querySelector('.big-main')!.textContent = n === 0 ? 'Nobody drinks' : n === 1 ? '1 drinks. Next' : `${n} drink. Next`;
+  }
 
-    const rows = live.map((p) => {
-      const drank = groupDrank.has(p.seat);
-      const isWater = groupWater.has(p.seat);
-      const toggleDrank = h('button', {
-        class: `btn tiny dod-group-pick${drank ? ' on' : ''}`,
-        text: drank ? 'Drank ✓' : 'Tap if drank',
-        attrs: { type: 'button', 'aria-pressed': String(drank) },
-        on: {
-          click: () => {
-            if (groupDrank.has(p.seat)) {
-              groupDrank.delete(p.seat);
-              groupWater.delete(p.seat);
-            } else {
-              groupDrank.add(p.seat);
-            }
-            if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
+  function pickBoard(pub: DoDPub, mine: boolean): HTMLElement {
+    const seat = pub.actor;
+    const poster = (kind: 'truth' | 'dare', sub: string) => {
+      const b = h(
+        'button',
+        {
+          class: `dod-pick k-${kind}`,
+          attrs: { type: 'button' },
+          on: {
+            click: () => {
+              if (performance.now() - changedAt < GUARD_MS) return;
+              b.classList.add('chosen');
+              sounds.peel();
+              ctx.act({ t: 'choose', kind }, seat);
+            },
           },
         },
-      });
-      toggleDrank.disabled = !allowAct;
-
-      const waterBtn = h('button', {
-        class: `btn tiny dod-water-btn${isWater ? ' on' : ''}`,
-        text: isWater ? '💧 Water' : '💧 water instead',
-        attrs: { type: 'button', 'aria-pressed': String(isWater) },
-        on: {
-          click: () => {
-            if (groupWater.has(p.seat)) groupWater.delete(p.seat);
-            else groupWater.add(p.seat);
-            if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-          },
-        },
-      });
-      waterBtn.disabled = !allowAct;
-
-      const row = h(
-        'div',
-        { class: `dod-group-row${drank ? ' drank' : ''}` },
-        avatar(p.name, p.seat, 'sm'),
-        h('span', { class: 'dod-group-name', text: p.name }),
-        drank ? drinkChip(isWater ? { k: 'water' } : drink) : null,
-        toggleDrank,
-        drank && drink.k !== 'water' ? waterBtn : null,
+        h('span', { class: 'dod-pick-word', text: HEADS[kind] }),
+        h('span', { class: 'dod-pick-sub', text: sub }),
       );
-      row.style.setProperty('--ink', seatColor(p.seat));
-      return row;
-    });
-
+      b.disabled = !mine;
+      return b;
+    };
     return h(
       'div',
-      { class: 'dod-group' },
-      h('div', { class: 'dod-group-head' }, h('span', { class: 'dim', text: 'Tap who drank:' }), toggleAll),
-      h('div', { class: 'dod-group-list' }, ...rows),
+      { class: 'dod-board' },
+      h('div', { class: 'dod-call' }, h('b', { text: mine ? `${nameOf(seat)},` : nameOf(seat) }), h('span', { text: mine ? 'pick a poster' : 'is picking a poster' })),
+      h('div', { class: 'dod-picks' }, poster('truth', 'Answer it'), poster('dare', 'Do it')),
     );
   }
 
-  function render(view: DoDView, _viewer: Seat | null, _canAct: boolean): void {
-    const { pub } = view;
-    const night = ctx.settings.night;
-    const actorName = nameOf(pub.actor);
-    const roundText = pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-    const isMyTurn = ctx.localSeats.includes(pub.actor);
-    const allowNudge = ctx.localSeats.length > 0;
+  const drinkFoot = (kind: string, d: Drink) => (kind === 'group' ? `If that’s you: ${d.k === 'finish' ? 'finish your drink' : `drink ${drinkText(d)}`}` : d.k === 'finish' ? 'or finish your drink' : `or drink ${drinkText(d)}`);
 
-    if (pub.phase === 'over') {
-      const top = Math.max(...pub.drinks);
-      const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
-      const unitWord = top === 1 ? '1 sip' : `${top} sips`;
-      const overText = top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
-      scr.setHeader('Game over', 'Finished');
-      scr.setPrompt(promptCard('Drink or Dare', overText, { sub: `${pub.turnCount} turns played`, tone: 'good' }));
-      scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
+  function render(pub: DoDPub): void {
+    const mine = ctx.localSeats.includes(pub.actor);
+    const actor = nameOf(pub.actor);
+    const live = players.filter((p) => !pub.gone[p.seat]);
+    const over = pub.phase === 'over';
+
+    level.set(pub.level, pub.maxLevel, ctx.localSeats.length > 0);
+    level.el.hidden = over;
+
+    const key = JSON.stringify([pub.phase, pub.turnCount, pub.actor, pub.event, pub.card, pub.gone, mine]);
+    if (key === shown) return;
+    shown = key;
+    const before = prev;
+    prev = pub;
+    changedAt = performance.now();
+    confirm = null;
+
+    // What happened to the thing that was on the wall?
+    const last = pub.wall[pub.wall.length - 1];
+    let hold = false;
+    if (before && before.phase === 'card' && pub.turnCount === before.turnCount + 1 && last && last.id === before.card?.id) {
+      leaveGhost(last.how);
+      hold = true;
+      if (last.how === 'done' || last.how === 'group') sounds.stamp();
+      else sounds.rip();
+      if (last.how === 'water') later(420, () => sounds.pour());
+    } else if (before && before.phase === 'pick' && pub.phase === 'card') {
+      leaveGhost('peel');
+      if (!calm()) later(140, () => sounds.paste());
+      else sounds.paste();
+    } else if (before) {
+      leaveGhost('fade');
+      if (before.phase === 'event' && pub.phase === 'pick') (before.event === 'water' ? sounds.pour : sounds.clink)();
+    }
+
+    drawLayers(pub);
+    lastSlip.textContent = over ? '' : lastText(pub);
+    scr.setPrompt();
+    wall.classList.toggle('with-sheet', mine && (pub.event === 'cheers' || pub.card?.kind === 'group'));
+
+    if (over) {
+      fit?.destroy();
+      fit = null;
+      front.replaceChildren(resultsWall(pub, players, ctx.settings.night));
+      wall.classList.add('over');
       scr.setFooter();
       return;
     }
-
-    const turnBanner = h(
-      'div',
-      { class: 'dod-turn' },
-      avatar(actorName, pub.actor, 'md'),
-      h('span', { class: 'dod-turn-name', text: `${actorName}'s turn` }),
-      h('span', {
-        class: 'dod-turn-sub',
-        text:
-          pub.phase === 'event'
-            ? pub.event === 'water'
-              ? 'Water break'
-              : 'Round of Cheers'
-            : pub.phase === 'pick'
-              ? 'Truth or Dare?'
-              : pub.card?.kind === 'truth'
-                ? 'Truth'
-                : pub.card?.kind === 'dare'
-                  ? 'Dare'
-                  : 'Group card',
-      }),
-    );
+    wall.classList.remove('over');
 
     if (pub.phase === 'event') {
-      const isWater = pub.event === 'water';
-      const eventKey = `event:${pub.turnCount}:${pub.event}`;
-      if (eventKey !== lastCardKey) {
-        lastCardKey = eventKey;
-        ctx.sound(isWater ? 'claim' : 'chips');
+      const water = pub.event === 'water';
+      const drink = scaleDrink({ k: 'sip', n: 1 }, ctx.settings.night);
+      const text = water ? 'Water break. Everyone grab a glass before the next poster.' : `Glasses up! Everyone takes ${drinkText(drink)} together.`;
+      pastePoster(buildPoster({ kind: water ? 'water' : 'cheers', text: [text], foot: water ? 'On the house' : 'All together now' }), hold);
+      if (!water) {
+        sheet.set({ key: `cheers${pub.turnCount}`, rows: live.map((p) => ({ seat: p.seat, name: p.name, drink })), mode: 'all', disabled: !mine });
+        sheetHead.replaceChildren(h('span', { text: 'Tap 💧 to have water instead' }));
+        if (mine) scr.setPrompt(sheetBox);
       }
-      if (isWater) {
-        cardView.set({
-          id: eventKey,
-          level: 1,
-          label: 'Hydration check',
-          text: 'Water break! Everyone grab a glass of water before the next round.',
-          drink: { k: 'water' },
-        });
-        scr.setHeader(roundText, 'Water break');
-        scr.setPrompt(turnBanner);
-        scr.setBody(cardView.el, levelBar(pub, allowNudge));
-        scr.setFooter(
-          isMyTurn
-            ? bigButton('Hydrated 💧', () => (ctx.sound('claim'), actAs({ t: 'cheers' }, pub.actor)), { variant: 'primary' })
-            : note(`Waiting for ${actorName} to continue…`, { pulse: true }),
-        );
-        return;
-      }
-
-      const scaled = scaleDrink({ k: 'sip', n: 1 }, night);
-      cardView.set({
-        id: eventKey,
-        level: pub.level,
-        label: 'Round of Cheers',
-        text: `Glasses up! Everyone takes ${drinkText(scaled)} together.`,
-        drink: scaled,
-      });
-      const live = ctx.players.filter((p) => !pub.gone[p.seat]);
-      whoDrinks.set({
-        key: eventKey,
-        drinkers: live.map((p) => ({ seat: p.seat, name: p.name, drink: scaled })),
-        confirmLabel: 'Cheers 🍻',
-        disabled: !isMyTurn,
-        onConfirm: (water) => {
-          ctx.sound('chips');
-          actAs({ t: 'cheers', water }, pub.actor);
-        },
-      });
-      scr.setHeader(roundText, 'Cheers!');
-      scr.setPrompt(turnBanner);
-      scr.setBody(cardView.el, whoDrinks.el, levelBar(pub, allowNudge));
-      scr.setFooter(isMyTurn ? null : note(`Waiting for ${actorName} to confirm Cheers…`, { pulse: true }));
+      scr.setFooter(
+        mine
+          ? bigButton(water ? 'Everyone has water' : 'Cheers!', () => act(water ? { t: 'cheers' } : { t: 'cheers', water: sheet.water }, pub.actor)(), { variant: 'primary' })
+          : note(`Waiting for ${actor} to carry on…`),
+      );
       return;
     }
 
     if (pub.phase === 'pick') {
-      lastCardKey = '';
-      groupDrank.clear();
-      groupWater.clear();
-      scr.setHeader(roundText, 'Choose');
-      scr.setPrompt(turnBanner);
-      scr.setBody(
-        levelBar(pub, allowNudge),
-        note(isMyTurn ? `${actorName}, pick Truth, Dare, or Surprise me.` : `Waiting for ${actorName} to pick…`, { pulse: !isMyTurn }),
+      fit?.destroy();
+      fit = null;
+      paste(pickBoard(pub, mine), hold);
+      scr.setFooter(
+        mine ? bigButton('Surprise me', act({ t: 'choose', kind: 'random' }, pub.actor, sounds.peel)) : null,
+        pub.rounds === 'endless' && ctx.requestEnd ? h('button', { class: 'btn dod-quiet', text: 'End game', attrs: { type: 'button' }, on: { click: ctx.requestEnd } }) : null,
       );
-      const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
-      if (isMyTurn) {
-        scr.setFooter(
-          buttonRow(
-            bigButton('Truth', () => (ctx.sound('flip'), actAs({ t: 'choose', kind: 'truth' }, pub.actor)), { variant: 'primary' }),
-            bigButton('Dare', () => (ctx.sound('flip'), actAs({ t: 'choose', kind: 'dare' }, pub.actor)), { variant: 'primary' }),
-          ),
-          bigButton('Surprise me', () => (ctx.sound('shuffle'), actAs({ t: 'choose', kind: 'random' }, pub.actor))),
-          endBtn,
+      return;
+    }
+
+    const card = pub.card!;
+    const group = card.kind === 'group';
+    pastePoster(
+      buildPoster({
+        kind: card.kind,
+        name: group ? undefined : actor,
+        level: card.level,
+        text: cardText({ id: card.id, seat: pub.actor, target: card.target }, players, pub.gone, ctx.settings.night),
+        foot: drinkFoot(card.kind, card.drink),
+      }),
+      true,
+    );
+
+    if (group) {
+      if (mine) {
+        sheet.set({ key: `${pub.turnCount}:${card.id}`, rows: live.map((p) => ({ seat: p.seat, name: p.name, drink: card.drink })), mode: 'pick' });
+        sheetHead.replaceChildren(
+          h('span', { text: 'Tap everyone who drinks' }),
+          h('button', { class: 'dod-link', text: 'All / none', attrs: { type: 'button' }, on: { click: () => sheet.toggleAll() } }),
         );
-      } else {
-        scr.setFooter(endBtn);
-      }
+        scr.setPrompt(sheetBox);
+        confirm = bigButton('Nobody drinks', () => act({ t: 'group', drank: sheet.drank, water: sheet.water }, pub.actor, sounds.clink)(), { variant: 'primary' });
+        scr.setFooter(confirm);
+        syncConfirm();
+      } else scr.setFooter(note(`${actor} is ticking off who drinks…`));
       return;
     }
 
-    // phase === 'card'
-    const active = pub.card!;
-    const raw = PROMPT_BY_ID.get(active.id);
-    const defaultBase: Drink = active.kind === 'truth' ? { k: 'sip', n: 2 } : active.kind === 'dare' ? { k: 'sip', n: 3 } : { k: 'sip', n: 2 };
-    const filledText = raw
-      ? fill(raw.text, {
-          names,
-          actor: pub.actor,
-          target: active.target ?? undefined,
-          drink: raw.drink ?? defaultBase,
-          rules: night,
-        })
-      : active.id;
-
-    const cardKey = `${pub.turnCount}:${active.id}`;
-    if (cardKey !== lastCardKey) {
-      lastCardKey = cardKey;
-      groupDrank.clear();
-      groupWater.clear();
-      ctx.sound('deal');
-    }
-
-    const label =
-      active.kind === 'truth'
-        ? `Truth · ${actorName}`
-        : active.kind === 'dare'
-          ? `Dare · ${actorName}`
-          : 'Everyone · Group card';
-
-    cardView.set({
-      id: cardKey,
-      level: active.level,
-      label,
-      text: filledText,
-      drink: active.drink,
-    });
-
-    scr.setHeader(roundText, active.kind === 'truth' ? 'Truth' : active.kind === 'dare' ? 'Dare' : 'Group');
-    scr.setPrompt(turnBanner);
-
-    if (active.kind === 'group') {
-      scr.setBody(cardView.el, renderGroupPicker(pub, active.drink, isMyTurn), levelBar(pub, allowNudge));
-      scr.setFooter(
-        isMyTurn
-          ? bigButton('Cheers 🍻', () => {
-              ctx.sound('chips');
-              actAs({ t: 'group', drank: [...groupDrank].sort((a, b) => a - b), water: [...groupWater].sort((a, b) => a - b) }, pub.actor);
-            }, { variant: 'primary' })
-          : note(`Waiting for ${actorName} to log who drank…`, { pulse: true }),
-      );
-      return;
-    }
-
-    scr.setBody(cardView.el, levelBar(pub, allowNudge));
-    if (isMyTurn) {
-      scr.setFooter(
-        buttonRow(
-          bigButton('Done', () => (ctx.sound('claim'), actAs({ t: 'done' }, pub.actor)), { variant: 'good' }),
-          bigButton(`Drink instead`, () => (ctx.sound('hit'), actAs({ t: 'refuse' }, pub.actor)), {
-            variant: 'danger',
-            sub: drinkText(active.drink),
-          }),
-        ),
-        bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: true }, pub.actor)), {
-          variant: 'ghost',
-        }),
-      );
-    } else {
-      scr.setFooter(note(`Waiting for ${actorName}…`, { pulse: true }));
-    }
+    scr.setFooter(
+      ...(mine
+        ? [
+            buttonRow(
+              bigButton(card.kind === 'truth' ? 'Answered' : 'Did it', act({ t: 'done' }, pub.actor), { variant: 'good' }),
+              bigButton('Tear it up', act({ t: 'refuse' }, pub.actor), { variant: 'danger', sub: card.drink.k === 'finish' ? 'finish your drink' : `drink ${drinkText(card.drink)}` }),
+            ),
+            h('button', { class: 'btn dod-quiet', text: '💧 Tear it up, have water', attrs: { type: 'button' }, on: { click: act({ t: 'refuse', water: true }, pub.actor) } }),
+          ]
+        : [note(card.kind === 'truth' ? `${actor} has to answer…` : `${actor} has to do it…`)]),
+    );
   }
 
   return {
-    update(view, viewer, canAct) {
-      lastView = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(view) {
+      render(view.pub);
     },
     destroy() {
-      whoDrinks.el.remove();
+      for (const t of timers) clearTimeout(t);
+      fit?.destroy();
       scr.destroy();
     },
   };

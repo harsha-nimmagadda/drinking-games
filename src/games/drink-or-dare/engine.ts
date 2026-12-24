@@ -1,7 +1,7 @@
 import { seatTokens } from '../outcome';
 import { eligible, pickPrompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
-import { DEFAULT_RULES, LEVELS, parseRules, type Level, type NightRules } from '../../drink/night';
+import { DEFAULT_RULES, parseRules, type Level, type NightRules } from '../../drink/night';
 import { makeRng } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
 import { bool, isInt, isIntArray, isObj, isStr, pick } from '../util';
@@ -613,8 +613,7 @@ export function summary(p: DoDPub): ViewSummary {
   }
 
   const roundText = p.rounds === 'endless' ? `Round ${p.round}` : `Round ${p.round} / ${p.rounds}`;
-  const status = `${roundText} · ${LEVELS[p.level].label}`;
-  return { toAct: [p.actor], passTo: null, status, scores, drinks, counts, outcome: null };
+  return { toAct: [p.actor], passTo: null, status: roundText, scores, drinks, counts, outcome: null };
 }
 
 export interface Honours {

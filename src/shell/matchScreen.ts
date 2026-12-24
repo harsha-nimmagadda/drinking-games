@@ -415,7 +415,7 @@ export class MatchScreen {
     const { game, players, localSeats, mode, source } = this.opts;
     if (!game.renderResults) return null;
     try {
-      return game.renderResults({ pub: source.view(null).pub, outcome, players, localSeats, mode, drinks });
+      return game.renderResults({ pub: source.view(null).pub, outcome, players, localSeats, mode, drinks, settings: this.opts.settings });
     } catch (e) {
       console.error(e);
       return null;

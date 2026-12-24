@@ -1,3 +1,7 @@
+import '@fontsource/anton/latin-400.css';
+import '@fontsource/archivo/latin-500.css';
+import '@fontsource/archivo/latin-800.css';
+import './theme.css';
 import { parseRules } from '../../drink/night';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
@@ -14,7 +18,9 @@ import {
   type DoDState,
   type RoundsOpt,
 } from './engine';
+import { renderHero } from './hero';
 import meta from './meta';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const game: GameDef<DoDState, DoDAction, DoDPub, DoDPriv, DoDSettings> = {
@@ -63,6 +69,8 @@ const game: GameDef<DoDState, DoDAction, DoDPub, DoDPriv, DoDSettings> = {
   },
   engine,
   createUI,
+  renderHero,
+  renderResults,
 };
 
 export default game;

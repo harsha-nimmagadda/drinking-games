@@ -211,6 +211,8 @@ export interface ResultsCtx<P = any> {
   localSeats: Seat[];
   mode: PlayMode;
   drinks?: number[];
+  /** The match settings (tonight's rules included). */
+  settings: unknown;
 }
 
 /** The full game (its index.ts), loaded on demand by src/games/registry.ts. */
