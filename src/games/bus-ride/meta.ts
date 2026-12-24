@@ -1,30 +1,31 @@
 /** Name, rules and icon: the light part of the game, loaded with the home screen. */
 import type { GameMeta } from '../types';
 
-/** Home-card icon: a little yellow bus with a playing card in the window. */
+/** Home-card icon: the night bus with two cards in its lit windows. */
 const icon = `
-  <rect x="8" y="30" width="84" height="42" rx="10" fill="#ffb627" stroke="#120d1c" stroke-width="4"/>
-  <rect x="14" y="36" width="14" height="16" rx="3" fill="#fff8e7" stroke="#120d1c" stroke-width="3"/>
-  <rect x="32" y="36" width="14" height="16" rx="3" fill="#fff8e7" stroke="#120d1c" stroke-width="3"/>
-  <rect x="50" y="36" width="14" height="16" rx="3" fill="#fff8e7" stroke="#120d1c" stroke-width="3"/>
-  <rect x="68" y="36" width="18" height="22" rx="3" fill="#4fd1c5" stroke="#120d1c" stroke-width="3"/>
-  <rect x="35" y="14" width="22" height="30" rx="3" transform="rotate(-12 46 29)" fill="#fffaf0" stroke="#120d1c" stroke-width="3"/>
-  <path d="M46 36 C40 31 38 27 41 24 C43 22 45 23 46 25 C47 23 49 22 51 24 C54 27 52 31 46 36Z" transform="rotate(-12 46 29)" fill="#d9264e"/>
-  <rect x="8" y="60" width="84" height="6" fill="#ff2e93" stroke="#120d1c" stroke-width="3"/>
-  <circle cx="27" cy="74" r="10" fill="#2a2140" stroke="#120d1c" stroke-width="4"/>
-  <circle cx="27" cy="74" r="3.5" fill="#b8ff3c"/>
-  <circle cx="73" cy="74" r="10" fill="#2a2140" stroke="#120d1c" stroke-width="4"/>
-  <circle cx="73" cy="74" r="3.5" fill="#b8ff3c"/>`;
+  <rect x="3" y="3" width="94" height="94" rx="18" fill="#14233b" stroke="#120d1c" stroke-width="4"/>
+  <circle cx="80" cy="19" r="6" fill="#fdf3cf"/>
+  <path d="M5 76H95V80Q95 95 80 95H20Q5 95 5 80Z" fill="#0d1829"/>
+  <path d="M12 34Q12 26 20 26H78Q88 26 89 36L91 60V78H12Z" fill="#d8332a" stroke="#120d1c" stroke-width="3"/>
+  <rect x="18" y="31" width="46" height="9" rx="1.500" fill="#05090f"/><path d="M22 35.500H34M38 35.500H50M54 35.500H60" stroke="#ffb000" stroke-width="3"/>
+  <rect x="17" y="44" width="48" height="25" rx="2" fill="#ffe7a3"/>
+  <g transform="rotate(-5 30 57)"><rect x="22" y="46" width="16" height="22" rx="2" fill="#fdfdf8" stroke="#120d1c" stroke-width="1.500"/><path d="M30 63.500C28.500 60 23.500 57.500 23.500 53.500C23.500 50 28.500 49.500 30 53C31.500 49.500 36.500 50 36.500 53.500C36.500 57.500 31.500 60 30 63.500Z" fill="#c9271f"/></g>
+  <g transform="rotate(5 52 57)"><rect x="44" y="46" width="16" height="22" rx="2" fill="#fdfdf8" stroke="#120d1c" stroke-width="1.500"/><path d="M52 49.500C53.500 53 58.500 55 58.500 59C58.500 62 55 62.500 53 60.500L54 64.500H50L51 60.500C49 62.500 45.500 62 45.500 59C45.500 55 50.500 53 52 49.500Z" fill="#14233b"/></g>
+  <path d="M41 44V69" stroke="#d8332a" stroke-width="4"/>
+  <path d="M70 34H80Q83 34 83.500 37L86 60H70Z" fill="#cfe6f5"/><path d="M12 72H91" stroke="#fdfdf8" stroke-width="3"/>
+  <circle cx="29" cy="79" r="8.500" fill="#120d1c"/><circle cx="29" cy="79" r="3.500" fill="#8fa3bf"/><circle cx="74" cy="79" r="8.500" fill="#120d1c"/><circle cx="74" cy="79" r="3.500" fill="#8fa3bf"/>`;
 
 const meta: GameMeta = {
   id: 'bus-ride',
   name: 'Bus Ride',
-  blurb: 'Guess the cards, hand out drinks from the pyramid, then the biggest drinker rides the bus.',
+  blurb: 'Guess the cards, hand out drinks, and do not end up on the last night bus.',
   rules: [
-    'Warm-up: four rounds round the table. Guess red/black, higher/lower, inside/outside, then the suit. Wrong: drink 1, 2, 3 or 4 sips. Right: hand that many out.',
-    'Pyramid: cards flip from the bottom row up. Every card in your hand with the same rank lets you hand out the row value in sips (1, 2, 3, 4...).',
-    'The Bus: whoever drank the most rides. Guess red/black, then higher/lower, and so on. Get the full run right in a row. A miss costs one sip per card flipped, and you start again.',
-    'Ties are always wrong. After 30 flips the bus breaks down and the rider walks free. Liar mode (online only) lets players bluff matches; call Liar! and the loser drinks double.',
+    'Warm-up: four rounds. Guess red or black, higher or lower, inside or outside, then the suit. Wrong: drink 1, 2, 3 or 4 sips. Right: hand them to somebody.',
+    'Pyramid: cards turn from the bottom row up. Every card you hold of the same rank lets you hand out sips, more on each higher row.',
+    'The bus: whoever drank the most rides. Guess red or black, then higher or lower, and so on, until you get every stop right in a row.',
+    'A miss costs one sip per card in that run and sends the bus back to the start. After 30 cards it breaks down and the ride is over.',
+    'Aces are low, and a tie is always wrong. Any drink can be water instead, and water does not count towards the bus.',
+    'Liar mode (everyone on their own phone): claim a match you may not have. Anyone can doubt you, and whoever is wrong drinks double.',
   ],
   minPlayers: 2,
   maxPlayers: 10,

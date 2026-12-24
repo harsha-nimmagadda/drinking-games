@@ -45,7 +45,8 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
   - Never Have I Ever: done (2026-12-24). Line-up with a height chart, drawn suspects, staged reveal, case file; five rule bugs fixed.
   - Most Likely To: done (2026-12-24). Awards night: ballots read one by one, then the envelope; programme as results. If a player
     leaves mid-vote everyone's ballot reopens, so the public view never hints who voted for them. Not tried: real phones, sounds by ear.
-  - Bus Ride: in progress (2026-12-24).
+  - Bus Ride: done (2026-12-24). Night bus: cards in lit windows, a route line for the streak, the pyramid as a timetable, a travel
+    ticket as results. Drinks count only once taken, so every one can be water. Not tried: real phones, sounds by ear.
   - Ring of Rules: done (2026-12-24). Oak tavern table: touch any card in the ring to pull it, a tankard fills with every king, house
     rules are carved on a board you can always open. The host may tap for a player who is away. Only the slots left in the ring are
     public, never the order of the deck. Not tried: real phones, sounds by ear.

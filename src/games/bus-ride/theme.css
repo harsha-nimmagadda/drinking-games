@@ -1,0 +1,368 @@
+/* Bus Ride: the last night bus home. Night blue, route yellow, bus red, an amber display board. Everything is scoped
+   to this game. Backgrounds are static; the only animations are short transform/opacity ones. */
+html[data-game="bus-ride"] {
+  --bg: #14233b;
+  --bg-2: #14233b;
+  --panel: #1b2f4e;
+  --panel-2: #26406a;
+  --panel-solid: #1b2f4e;
+  --input-bg: #0d1829;
+  --border: #4a6490;
+  --border-soft: #34507c;
+  --text: #fdfdf8;
+  --dim: #c3d0e4;
+  --accent: #f4b81c;
+  --accent-ink: #14233b;
+  --lime: #ffd766;
+  --pink: #f4b81c;
+  --cyan: #cfe6f5;
+  --good: #7fdc9c;
+  --danger: #ff9a90;
+  --warn: #f4b81c;
+  --radius: 8px;
+  --card: #fdfdf8;
+  --night: #14233b;
+  --road: #0d1829;
+  --red: #d8332a;
+  --amber: #ffb000;
+  --shadow: 0 6px 18px rgba(4, 9, 18, .45);
+  --font: 'Overpass', 'Trebuchet MS', system-ui, sans-serif;
+  --font-display: 'Overpass', 'Trebuchet MS', system-ui, sans-serif;
+  --mono: 'Overpass Mono', ui-monospace, Menlo, Consolas, monospace;
+  background-color: #14233b;
+}
+html[data-game="bus-ride"] body {
+  background-color: #14233b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 480 200%22%3E%3Cg fill=%22%231d3354%22%3E%3Cpath d=%22M0 96h44V200h-44z%22/%3E%3Cpath d=%22M50 60h38V200h-38z%22/%3E%3Cpath d=%22M94 108h50V200h-50z%22/%3E%3Cpath d=%22M150 76h36V200h-36z%22/%3E%3Cpath d=%22M192 40h30V200h-30z%22/%3E%3Cpath d=%22M228 92h46V200h-46z%22/%3E%3Cpath d=%22M280 66h34V200h-34z%22/%3E%3Cpath d=%22M320 104h48V200h-48z%22/%3E%3Cpath d=%22M374 52h36V200h-36z%22/%3E%3Cpath d=%22M416 84h60V200h-60z%22/%3E%3C/g%3E%3Cg fill=%22%23f4b81c%22 opacity=%22.22%22%3E%3Cpath d=%22M12 110h6v8h-6z%22/%3E%3Cpath d=%22M28 130h6v8h-6z%22/%3E%3Cpath d=%22M60 76h6v8h-6z%22/%3E%3Cpath d=%22M74 96h6v8h-6z%22/%3E%3Cpath d=%22M60 118h6v8h-6z%22/%3E%3Cpath d=%22M104 124h6v8h-6z%22/%3E%3Cpath d=%22M160 92h6v8h-6z%22/%3E%3Cpath d=%22M172 112h6v8h-6z%22/%3E%3Cpath d=%22M200 58h6v8h-6z%22/%3E%3Cpath d=%22M210 78h6v8h-6z%22/%3E%3Cpath d=%22M200 100h6v8h-6z%22/%3E%3Cpath d=%22M240 110h6v8h-6z%22/%3E%3Cpath d=%22M290 82h6v8h-6z%22/%3E%3Cpath d=%22M302 104h6v8h-6z%22/%3E%3Cpath d=%22M334 122h6v8h-6z%22/%3E%3Cpath d=%22M386 70h6v8h-6z%22/%3E%3Cpath d=%22M396 92h6v8h-6z%22/%3E%3Cpath d=%22M430 100h6v8h-6z%22/%3E%3Cpath d=%22M452 120h6v8h-6z%22/%3E%3C/g%3E%3C/svg%3E"), linear-gradient(#0e1a2e, #14233b 45%, #1a2d4b);
+  background-repeat: repeat-x, no-repeat;
+  background-position: 50% 100%, 0 0;
+  background-size: 480px 200px, 100% 100%;
+  background-attachment: scroll;
+}
+
+/* ---- shell: bar, strip, buttons, dialogs ---- */
+html[data-game="bus-ride"] :is(.mbar-title h2, .modal-title, .game-name, .room-code, .curtain-big) { font-weight: 800; letter-spacing: 0; }
+html[data-game="bus-ride"] .mbar { background: var(--road); padding-bottom: 6px; }
+html[data-game="bus-ride"] .mbar-status { font-weight: 400; }
+html[data-game="bus-ride"] .room-code { text-shadow: none; letter-spacing: .08em; font-family: var(--mono); font-weight: 600; color: var(--amber); }
+html[data-game="bus-ride"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border: 0; border-radius: 8px; background: var(--panel); font-weight: 600; }
+html[data-game="bus-ride"] .icon-btn:hover { background: var(--panel-2); }
+html[data-game="bus-ride"] .btn { min-height: 44px; border: 0; border-radius: 6px; background: var(--panel-2); font-weight: 600; box-shadow: none; }
+html[data-game="bus-ride"] .btn:hover:not(:disabled) { background: #315286; }
+html[data-game="bus-ride"] .btn:active:not(:disabled) { box-shadow: none; transform: scale(.98); }
+html[data-game="bus-ride"] .btn.big { min-height: 56px; border-radius: 6px; padding: 6px 12px; line-height: 1.15; font-weight: 800; }
+html[data-game="bus-ride"] .btn.primary, html[data-game="bus-ride"] .btn.primary:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); box-shadow: none; filter: none; }
+html[data-game="bus-ride"] .btn.danger { background: var(--red); color: #fff; }
+html[data-game="bus-ride"] .btn.danger:hover:not(:disabled) { background: #b9271f; }
+html[data-game="bus-ride"] .btn.link { background: none; font-weight: 600; }
+html[data-game="bus-ride"] .big-main { display: flex; align-items: center; justify-content: center; gap: 8px; }
+html[data-game="bus-ride"] .big-sub { font-weight: 400; font-size: .85rem; opacity: 1; }
+html[data-game="bus-ride"] .btn.active { background: #315286; }
+
+html[data-game="bus-ride"] .strip { background: var(--road); padding-bottom: 8px; }
+html[data-game="bus-ride"] .chip { border: 0; border-radius: 6px; padding: 3px 8px 3px 4px; background: var(--panel); font-weight: 400; }
+html[data-game="bus-ride"] .chip-name { font-weight: 600; }
+html[data-game="bus-ride"] .chip.me { box-shadow: inset 0 0 0 1px var(--border); }
+html[data-game="bus-ride"] .chip.active { background: var(--accent); color: var(--night); transform: none; box-shadow: none; }
+html[data-game="bus-ride"] .chip-score { font-weight: 800; color: var(--amber); }
+html[data-game="bus-ride"] .chip.active .chip-score { color: var(--night); }
+/* Anybody may act (turn a card, board): then nobody stands out. */
+html[data-game="bus-ride"] .strip:not(:has(.chip:not(.active):not(.gone))) .chip.active { background: var(--panel); color: var(--text); }
+html[data-game="bus-ride"] .strip:not(:has(.chip:not(.active):not(.gone))) .chip.active .chip-score { color: var(--amber); }
+
+html[data-game="bus-ride"] .backdrop { background: rgba(5, 9, 15, .78); }
+html[data-game="bus-ride"] .modal { border: 0; border-radius: 10px; box-shadow: 0 18px 44px rgba(0, 0, 0, .5); }
+html[data-game="bus-ride"] .modal-head { background: var(--accent); color: var(--night); border-radius: 10px 10px 0 0; padding: 12px 12px 10px 20px; }
+html[data-game="bus-ride"] .modal-title { color: var(--night); line-height: 1.15; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .modal-close { background: rgba(20, 35, 59, .14); color: var(--night); }
+html[data-game="bus-ride"] .modal-body { padding-top: 14px; }
+html[data-game="bus-ride"] .modal.results { width: min(560px, 100%); }
+html[data-game="bus-ride"] .result-text { font-weight: 400; font-size: 1.05rem; line-height: 1.35; }
+html[data-game="bus-ride"] .toast { border: 0; border-left: 6px solid var(--accent); border-radius: 6px; }
+html[data-game="bus-ride"] .turn-banner { border: 0; border-radius: 6px; background: var(--accent); color: var(--night); box-shadow: 0 0 0 4px var(--night), 0 0 0 6px var(--accent); }
+
+html[data-game="bus-ride"] :is(.panel, .slot, .chat) { border: 0; border-radius: 8px; box-shadow: none; }
+html[data-game="bus-ride"] .slot { border-left: 6px solid var(--ink); }
+html[data-game="bus-ride"] .slot.empty { background: none; box-shadow: inset 0 0 0 1px var(--border-soft); }
+html[data-game="bus-ride"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border: 1px solid var(--border); border-radius: 6px; }
+html[data-game="bus-ride"] .seg { border: 1px solid var(--border-soft); border-radius: 6px; }
+html[data-game="bus-ride"] .seg.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+html[data-game="bus-ride"] .seg-main { font-weight: 600; }
+html[data-game="bus-ride"] :is(.field-label, .sub) { font-weight: 600; letter-spacing: 0; text-transform: none; font-size: .95rem; }
+html[data-game="bus-ride"] h3.sub { font-weight: 800; font-size: 1.15rem; margin-top: 0; color: var(--text); }
+html[data-game="bus-ride"] .toggle-text { font-weight: 600; }
+html[data-game="bus-ride"] .toggle-text small { font-weight: 400; font-size: .85rem; line-height: 1.3; }
+html[data-game="bus-ride"] .lobby-night-sum { border: 0; border-radius: 6px; background: var(--road); font-weight: 600; }
+
+/* ---- game page: the bus first, then the way in, then the rules ---- */
+html[data-game="bus-ride"] .gamepage-top { display: contents; }
+html[data-game="bus-ride"] .gamepage-body > .menu { order: 1; }
+html[data-game="bus-ride"] .gamepage-top > div:last-child { order: 2; padding: 14px 16px; border-radius: 8px; background: var(--panel); }
+html[data-game="bus-ride"] .gamepage-body > .panel { order: 3; }
+html[data-game="bus-ride"] .br-hero { flex: none; width: 100%; max-width: 560px; margin: 0 auto; }
+html[data-game="bus-ride"] .br-hero svg { border-radius: 8px; display: block; width: 100%; height: auto; }
+html[data-game="bus-ride"] .br-hero text { font-family: var(--font); }
+html[data-game="bus-ride"] .br-hero text.mono { font-family: var(--mono); letter-spacing: .06em; }
+html[data-game="bus-ride"] .rules li::marker { color: var(--accent); }
+
+/* ---- play screen ---- */
+html[data-game="bus-ride"] .br { flex: 1; min-height: 0; width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); --cwmax: 9.8dvh; }
+html[data-game="bus-ride"] .br :is(p, ul, ol) { margin: 0; padding: 0; list-style: none; }
+html[data-game="bus-ride"] .br :is(b, strong) { font-weight: 800; }
+
+/* Display board */
+html[data-game="bus-ride"] .br-board { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 76px; padding: 8px 10px; border-radius: 6px; background: radial-gradient(circle at 50% 50%, #17202c .8px, rgba(23, 32, 44, 0) 1.2px) 0 0 / 5px 5px, #05090f; color: var(--amber); font-family: var(--mono); font-weight: 600; }
+html[data-game="bus-ride"] .br-badge { flex: none; padding: 5px 7px 3px; border-radius: 4px; background: var(--accent); color: var(--night); font: 800 1rem/1 var(--font); }
+html[data-game="bus-ride"] .br-words { flex: 1; min-width: 0; }
+html[data-game="bus-ride"] .br-words.new { animation: br-board .22s ease-out; }
+@keyframes br-board { from { opacity: 0; transform: translateY(6px); } }
+html[data-game="bus-ride"] .br-head { font-size: 1.12rem; line-height: 1.2; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-sub { margin-top: 3px; font-size: .86rem; line-height: 1.25; color: #ffd98a; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-stop-btn { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--red); color: #fff; font: 800 .9rem/1 var(--font); box-shadow: inset 0 0 0 3px #05090f, inset 0 0 0 4px #fff; }
+html[data-game="bus-ride"] .br-board .pk-cd { flex: 1 0 100%; max-width: none; margin: 0; }
+html[data-game="bus-ride"] .br-board .pk-cd-bar { height: 6px; border-radius: 0; background: #2a2412; }
+html[data-game="bus-ride"] .br-board .pk-cd-fill { border-radius: 0; background: var(--amber); }
+html[data-game="bus-ride"] .br-board .pk-cd.low .pk-cd-fill { background: #ff6a5e; }
+html[data-game="bus-ride"] .br-board .pk-cd.low .pk-cd-text { animation: none; color: #ff9a90; }
+
+html[data-game="bus-ride"] .br-view { flex: none; min-height: 0; }
+html[data-game="bus-ride"] .br-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="bus-ride"] .br-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="bus-ride"] .br-row { display: flex; gap: 8px; }
+html[data-game="bus-ride"] .br-row .btn.big { flex: 1; width: auto; min-width: 0; }
+html[data-game="bus-ride"] .br-row .btn.big { min-height: 56px; font-size: 1.05rem; }
+html[data-game="bus-ride"] .br-row .btn.primary { flex: 1.5; font-size: 1.15rem; }
+html[data-game="bus-ride"] .btn.water { background: #cfe6f5; color: #123049; }
+html[data-game="bus-ride"] .btn.water:hover:not(:disabled) { background: #e2f1fa; }
+html[data-game="bus-ride"] .br-wait { padding: 12px 4px; text-align: center; font-weight: 600; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br .br-news { flex: none; padding: 7px 10px; border-radius: 6px; background: var(--panel); line-height: 1.3; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br .br-news.good { background: #1d5a44; font-weight: 600; }
+html[data-game="bus-ride"] .br .br-news.bad { background: #8d211b; font-weight: 600; }
+html[data-game="bus-ride"] .br-hint { padding: 4px 6px; color: var(--dim); line-height: 1.4; }
+
+/* Guess buttons: white road signs */
+html[data-game="bus-ride"] .br-guess { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html[data-game="bus-ride"] .br-guess .btn.big, html[data-game="bus-ride"] .br-guess .btn.big:hover:not(:disabled) { min-height: 68px; background: var(--card); color: var(--night); font-size: 1.3rem; }
+html[data-game="bus-ride"] .br-guess .big-sub { font-size: .92rem; color: #40557a; }
+html[data-game="bus-ride"] .br-guess.four { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+html[data-game="bus-ride"] .br-guess.four .btn.big { min-height: 72px; padding: 6px 2px; font-size: .92rem; }
+html[data-game="bus-ride"] .br-guess.four .big-main { flex-direction: column; gap: 4px; }
+html[data-game="bus-ride"] .br-guess .brc-suit { width: 24px; height: 24px; margin: 0 -3px; }
+html[data-game="bus-ride"] .br-guess.four .brc-suit { width: 30px; height: 30px; }
+html[data-game="bus-ride"] .br-arrow { width: 24px; height: 20px; background: var(--red); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+html[data-game="bus-ride"] .br-arrow.lower { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+html[data-game="bus-ride"] .br-arrow.inside { width: 30px; clip-path: polygon(0 0, 45% 50%, 0 100%, 0 0, 100% 0, 55% 50%, 100% 100%, 100% 0); }
+html[data-game="bus-ride"] .br-arrow.outside { width: 30px; clip-path: polygon(40% 0, 0 50%, 40% 100%, 40% 0, 60% 0, 100% 50%, 60% 100%, 60% 0); }
+
+/* Cards */
+html[data-game="bus-ride"] .brc { --cw: 40px; flex: none; position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--cw) * .04); width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * .1); background: var(--card); color: var(--night); }
+html[data-game="bus-ride"] .brc.red, html[data-game="bus-ride"] .brc-suit.red { color: #c9271f; }
+html[data-game="bus-ride"] .brc-suit.black { color: var(--night); }
+html[data-game="bus-ride"] .brc b { font-size: calc(var(--cw) * .62); line-height: .95; padding-top: .08em; letter-spacing: -.02em; }
+html[data-game="bus-ride"] .brc.ten b { letter-spacing: -.08em; }
+html[data-game="bus-ride"] .brc-suit { display: block; width: calc(var(--cw, 30px) * .46); height: calc(var(--cw, 30px) * .46); }
+html[data-game="bus-ride"] .brc.back { background: repeating-linear-gradient(0deg, rgba(20, 35, 59, .22) 0 2px, transparent 2px 6px) 50% 50% / 62% 74% no-repeat, var(--accent); box-shadow: inset 0 0 0 calc(var(--cw) * .05) var(--accent), inset 0 0 0 calc(var(--cw) * .085) var(--night); }
+html[data-game="bus-ride"] .brc.back i { width: 34%; aspect-ratio: 1; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 calc(var(--cw) * .05) var(--night); }
+html[data-game="bus-ride"] .brc.hot { box-shadow: 0 0 0 3px var(--accent); }
+html[data-game="bus-ride"] .brc.old { opacity: .62; }
+html[data-game="bus-ride"] .brc.turn { animation: br-turn .3s ease-out; }
+@keyframes br-turn { from { opacity: .4; transform: scaleX(.05); } }
+
+/* The bus */
+html[data-game="bus-ride"] .br-ride { container-type: inline-size; width: 100%; }
+html[data-game="bus-ride"] .br-bus { --cw: min(calc((100cqw - 34px) / var(--n) - 13px), var(--cwmax)); position: relative; width: fit-content; min-width: min(100%, 340px); margin: 0 auto 14px; padding: 7px 12px 22px; border-radius: 16px 22px 6px 6px; background: linear-gradient(transparent calc(100% - 14px), #fdfdf8 0 calc(100% - 10px), transparent 0), var(--red); }
+html[data-game="bus-ride"] .br-bus::after { content: ''; position: absolute; right: -3px; bottom: 17px; width: 7px; height: 13px; border-radius: 3px; background: #ffe7a3; }
+html[data-game="bus-ride"] .br-sign { display: block; width: fit-content; max-width: 100%; margin: 0 auto 6px; padding: 4px 12px 2px; border-radius: 3px; background: #05090f; color: var(--amber); font: 600 .9rem/1.2 var(--mono); overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-panes { display: flex; justify-content: center; gap: 3px; }
+html[data-game="bus-ride"] .br-pane { flex: 1 1 0; min-width: calc(var(--cw) + 10px); display: flex; justify-content: center; padding: 5px; border-radius: 5px; background: linear-gradient(#ffedb8, #f9d983); }
+html[data-game="bus-ride"] .br-pane .brc { --cw: inherit; }
+html[data-game="bus-ride"] .br-pane.empty { min-height: calc(var(--cw) * 1.4 + 10px); background: linear-gradient(#8f7f57 0 62%, #6e6043 62%); }
+html[data-game="bus-ride"] .br-pane.hot { box-shadow: inset 0 0 0 3px var(--night); }
+html[data-game="bus-ride"] .br-wheel { position: absolute; bottom: -12px; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle, #8fa3bf 0 28%, #05090f 30%); }
+html[data-game="bus-ride"] .br-wheel.a { left: 14%; }
+html[data-game="bus-ride"] .br-wheel.b { right: 14%; }
+html[data-game="bus-ride"] .br-bus.go { animation: br-go .6s ease-in-out; }
+@keyframes br-go { 0% { transform: none; } 20% { transform: translateX(-4px) rotate(-.4deg); } 60% { transform: translateX(10px); } 100% { transform: none; } }
+html[data-game="bus-ride"] .br-bus.brake { animation: br-brake .6s ease-out; }
+html[data-game="bus-ride"] .br-bus.brake .brc { animation: br-jolt .6s ease-out; }
+@keyframes br-brake { 0% { transform: translateX(-8px); } 30% { transform: translateX(9px) rotate(1.1deg); } 55% { transform: translateX(-4px) rotate(-.5deg); } 78% { transform: translateX(2px); } 100% { transform: none; } }
+@keyframes br-jolt { 0%, 15% { transform: none; } 38% { transform: translateX(7px) rotate(10deg); } 62% { transform: translateX(-3px) rotate(-5deg); } 100% { transform: none; } }
+
+html[data-game="bus-ride"] .br-route { position: relative; max-width: 560px; margin: 0 auto; padding-top: 22px; }
+html[data-game="bus-ride"] :is(.br-line, .br-line-done) { position: absolute; left: 0; right: 0; top: 31px; height: 7px; border-radius: 4px; background: #40608f; }
+html[data-game="bus-ride"] .br-line-done { background: var(--accent); transform-origin: 0 50%; transition: transform .55s cubic-bezier(.4, 0, .3, 1); }
+html[data-game="bus-ride"] .br-stops { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+html[data-game="bus-ride"] .br-stop { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; font-size: .82rem; line-height: 1.1; color: var(--dim); }
+html[data-game="bus-ride"] .br-stop i { width: 25px; height: 25px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--road); color: var(--dim); box-shadow: inset 0 0 0 3px #7d95bb; font: 800 .82rem/1 var(--font); padding-top: 2px; }
+html[data-game="bus-ride"] .br-stop.now { color: var(--text); font-weight: 600; }
+html[data-game="bus-ride"] .br-stop.now i { background: var(--card); color: var(--night); box-shadow: inset 0 0 0 3px var(--card), 0 0 0 3px var(--accent); }
+html[data-game="bus-ride"] .br-stop.ok i { background: var(--accent); color: var(--night); box-shadow: inset 0 0 0 3px var(--accent); }
+html[data-game="bus-ride"] .br-stop.miss i { background: var(--red); color: #fff; box-shadow: inset 0 0 0 3px var(--red); }
+html[data-game="bus-ride"] .br-marker { position: absolute; left: -9px; right: 31px; top: 10px; height: 20px; transition: transform .55s cubic-bezier(.4, 0, .3, 1); pointer-events: none; }
+html[data-game="bus-ride"] .br-marker svg { display: block; width: 40px; height: 20px; }
+
+/* Passengers' hands */
+html[data-game="bus-ride"] .br-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+html[data-game="bus-ride"] .br-hands li { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 6px; border-radius: 6px; background: var(--panel); }
+html[data-game="bus-ride"] .br-hands li.me { background: var(--panel-2); }
+html[data-game="bus-ride"] .br-hand { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+html[data-game="bus-ride"] .br-hand b { font-weight: 600; font-size: .85rem; line-height: 1.1; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-minis { display: flex; flex-wrap: wrap; gap: 3px; }
+html[data-game="bus-ride"] .br-mini { display: inline-flex; align-items: center; gap: 1px; height: 22px; padding: 2px 3px 0; border-radius: 3px; background: var(--card); color: var(--night); font-weight: 800; font-size: .84rem; line-height: 1; letter-spacing: -.03em; }
+html[data-game="bus-ride"] .br-mini.red { color: #c9271f; }
+html[data-game="bus-ride"] .br-mini .brc-suit { width: 11px; height: 11px; margin-top: -2px; }
+html[data-game="bus-ride"] .br-mini.hot { box-shadow: 0 0 0 2px var(--accent); }
+html[data-game="bus-ride"] .br-mine { flex: none; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 10px; border-radius: 6px; background: var(--panel-2); font-weight: 600; }
+html[data-game="bus-ride"] .br-mine > span:first-child { flex: 1; line-height: 1.15; }
+html[data-game="bus-ride"] .br-mine-cards { flex: none; display: flex; gap: 6px; }
+html[data-game="bus-ride"] .br-mine .brc { --cw: 36px; }
+
+/* The pyramid timetable: sized to whatever room there is, so it never scrolls. */
+html[data-game="bus-ride"] .br.pyr .br-view { flex: 1 1 260px; min-height: 236px; }
+html[data-game="bus-ride"] .br.pyr .br-panel { flex: 0 1 auto; max-height: 40%; }
+html[data-game="bus-ride"] .br.pyr.claim .br-panel { flex-shrink: 0; }
+html[data-game="bus-ride"] .br-tt { container-type: size; width: 100%; height: 100%; max-height: 560px; border-radius: 6px; background: var(--card); color: var(--night); overflow: hidden; }
+html[data-game="bus-ride"] .br-tt-head { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 3px 12px 0; background: var(--accent); font-size: .95rem; }
+html[data-game="bus-ride"] .br-tt-head span { font-weight: 600; }
+html[data-game="bus-ride"] .br-tt ol { --cw: min(calc(((100cqh - 32px) / var(--rows) - 7px) / 1.4), calc((100cqw - 66px) / var(--cols) - 6px), 80px); height: calc(100% - 28px); display: flex; flex-direction: column; }
+html[data-game="bus-ride"] .br-tt li { flex: 1 1 0; min-height: 0; display: flex; align-items: center; padding: 0 8px 0 0; border-top: 1px solid #c9d2df; }
+html[data-game="bus-ride"] .br-tt li:first-child { border-top: 0; }
+html[data-game="bus-ride"] .br-tt li.now { background: #ffe9ae; }
+html[data-game="bus-ride"] .br-tt-n { flex: none; width: 50px; text-align: center; line-height: 1; }
+html[data-game="bus-ride"] .br-tt-n b { display: block; font-size: 1.15rem; }
+html[data-game="bus-ride"] .br-tt-n small { font-size: .78rem; }
+html[data-game="bus-ride"] .br-tt-cards { flex: 1; display: flex; justify-content: center; gap: 6px; }
+html[data-game="bus-ride"] .br-tt .brc { --cw: inherit; }
+html[data-game="bus-ride"] .br-tt .brc:not(.back) { box-shadow: inset 0 0 0 1px #8fa0b8; }
+html[data-game="bus-ride"] .br-tt .brc.hot { box-shadow: 0 0 0 3px var(--red); }
+
+html[data-game="bus-ride"] .br-match { display: none; align-items: center; justify-content: center; gap: 14px; }
+html[data-game="bus-ride"] .br-match .brc { --cw: 66px; }
+html[data-game="bus-ride"] .br-match p { display: flex; flex-direction: column; line-height: 1.25; }
+html[data-game="bus-ride"] .br-match b { font-size: 1.35rem; }
+
+/* Who gets the drink */
+html[data-game="bus-ride"] .br-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 1px; }
+html[data-game="bus-ride"] .br-tile { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 56px; padding: 6px 8px; border: 0; border-radius: 6px; background: var(--card); color: var(--night); text-align: left; transition: transform .08s; }
+html[data-game="bus-ride"] .br-tile:active { transform: scale(.97); }
+html[data-game="bus-ride"] .br-tile > span:last-child { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+html[data-game="bus-ride"] .br-tile b { font-size: 1.05rem; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-tile.long b { font-size: .88rem; }
+html[data-game="bus-ride"] .br-tile small { font-size: .82rem; color: #40557a; }
+html[data-game="bus-ride"] .br-tile.liar small { color: #a51e17; font-weight: 600; }
+html[data-game="bus-ride"] .br-tiles.small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+html[data-game="bus-ride"] .br-tiles.small .br-tile { gap: 6px; padding: 5px 6px; }
+html[data-game="bus-ride"] .br-tiles.small .br-tile b { font-size: .92rem; }
+html[data-game="bus-ride"] .br-tiles.small .br-tile small { font-size: .75rem; }
+
+/* Tickets */
+html[data-game="bus-ride"] .br-tickets { display: flex; flex-direction: column; gap: 8px; }
+html[data-game="bus-ride"] .br-ticket { position: relative; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 7px 14px 7px 40px; color: var(--night); background: radial-gradient(circle at 0 50%, transparent 7px, #ffe9ae 7.5px) 0 0 / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 7px, #ffe9ae 7.5px) 100% 0 / 51% 100% no-repeat; animation: br-print .25s ease-out; }
+html[data-game="bus-ride"] .br-ticket.wet { background: radial-gradient(circle at 0 50%, transparent 7px, #cfe6f5 7.5px) 0 0 / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 7px, #cfe6f5 7.5px) 100% 0 / 51% 100% no-repeat; }
+@keyframes br-print { from { opacity: 0; transform: translateY(-12px); } }
+html[data-game="bus-ride"] .br-hole { position: absolute; left: 16px; top: 50%; width: 15px; height: 15px; margin-top: -8px; border-radius: 50%; background: var(--night); animation: br-hole .18s ease-out .16s backwards; }
+@keyframes br-hole { from { transform: scale(0); } 70% { transform: scale(1.35); } }
+html[data-game="bus-ride"] .still :is(.br-ticket, .br-hole), html[data-game="bus-ride"] .br-tickets.still * { animation: none; }
+html[data-game="bus-ride"] .br-ticket-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="bus-ride"] .br-ticket-text b { font-size: 1.1rem; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-ticket-text span { font-size: .88rem; }
+html[data-game="bus-ride"] .br-ticket strong { flex: none; font-size: 1.2rem; }
+html[data-game="bus-ride"] .br-stamp { flex: none; padding: 3px 7px 1px; border: 2px solid #a51e17; border-radius: 4px; color: #a51e17; font-weight: 800; font-size: .85rem; transform: rotate(-6deg); }
+html[data-game="bus-ride"] .br-water { flex: none; width: 46px; height: 46px; border: 0; border-radius: 6px; background: #fff7dd; font-size: 1.15rem; }
+html[data-game="bus-ride"] .br-water.on { background: #fff; box-shadow: inset 0 0 0 3px #1d6fa3; }
+html[data-game="bus-ride"] .br-dare { flex: none; padding: 9px 12px; border-radius: 6px; background: var(--panel); line-height: 1.35; }
+html[data-game="bus-ride"] .br-dare b { color: var(--lime); }
+
+/* Boarding and the punch card */
+html[data-game="bus-ride"] .br-queue { display: flex; flex-direction: column; gap: 4px; }
+html[data-game="bus-ride"] .br-queue li { display: flex; align-items: center; gap: 9px; padding: 5px 10px 5px 7px; border-radius: 6px; background: var(--panel); }
+html[data-game="bus-ride"] .br-queue li.rider { background: var(--accent); color: var(--night); }
+html[data-game="bus-ride"] .br-queue b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.15; }
+html[data-game="bus-ride"] .br-queue .rider b { font-weight: 800; }
+html[data-game="bus-ride"] .br-punch { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="bus-ride"] .br-punch p { display: flex; flex-wrap: wrap; gap: 0 8px; }
+html[data-game="bus-ride"] .br-punch p span { color: var(--dim); }
+html[data-game="bus-ride"] .br-punches { flex: none; display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
+html[data-game="bus-ride"] .br-punches i { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: inset 0 0 0 2px #5a749f; font: 800 .72rem/1 var(--font); padding-top: 1px; }
+html[data-game="bus-ride"] .br-punches i.ok { background: var(--accent); color: var(--night); box-shadow: none; }
+html[data-game="bus-ride"] .br-punches i.miss { background: var(--red); color: #fff; box-shadow: none; border-radius: 4px; }
+
+/* ---- the travel ticket (results) ---- */
+html[data-game="bus-ride"] .br-result { display: flex; flex-direction: column; gap: 10px; }
+html[data-game="bus-ride"] .br-result :is(ul, p) { margin: 0; padding: 0; list-style: none; }
+html[data-game="bus-ride"] .br-travel { padding: 12px 18px 14px; color: var(--night); display: flex; flex-direction: column; gap: 10px; background: radial-gradient(circle at 0 50%, transparent 9px, #ffe9ae 9.5px) 0 0 / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 9px, #ffe9ae 9.5px) 100% 0 / 51% 100% no-repeat; }
+html[data-game="bus-ride"] .br-travel header { display: flex; align-items: center; gap: 10px; }
+html[data-game="bus-ride"] .br-travel header .br-badge { background: var(--night); color: var(--accent); font-size: 1.2rem; padding: 8px 9px 6px; }
+html[data-game="bus-ride"] .br-travel header div { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="bus-ride"] .br-travel header b { font-weight: 800; font-size: 1.25rem; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-stats { display: flex; border-top: 2px dashed #a98b3c; border-bottom: 2px dashed #a98b3c; padding: 8px 0 6px; }
+html[data-game="bus-ride"] .br-stat { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; line-height: 1.15; }
+html[data-game="bus-ride"] .br-stat b { font: 600 1.4rem/1.15 var(--mono); white-space: nowrap; letter-spacing: -.04em; }
+html[data-game="bus-ride"] .br-stat span { font-size: .85rem; }
+html[data-game="bus-ride"] .br-travel .br-punches { width: 100%; margin: 0 auto; }
+html[data-game="bus-ride"] .br-travel .br-punches i { box-shadow: inset 0 0 0 1.5px #b99a4c; }
+html[data-game="bus-ride"] .br-travel .br-punches i.ok { background: var(--night); color: #ffe9ae; box-shadow: none; }
+html[data-game="bus-ride"] .br-travel .br-punches i.miss { box-shadow: none; }
+html[data-game="bus-ride"] .br-people { display: flex; flex-direction: column; gap: 5px; }
+html[data-game="bus-ride"] .br-people li { display: flex; align-items: center; gap: 9px; padding: 6px 10px 6px 7px; border-radius: 6px; background: var(--road); }
+html[data-game="bus-ride"] .br-person { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="bus-ride"] .br-person b { font-weight: 600; overflow-wrap: anywhere; }
+html[data-game="bus-ride"] .br-person span { font-size: .88rem; color: var(--dim); }
+html[data-game="bus-ride"] .br-people small { flex: none; display: flex; flex-direction: column; text-align: right; font-size: .82rem; line-height: 1.25; color: var(--dim); white-space: nowrap; }
+
+@media (max-width: 480px) { html[data-game="bus-ride"] .br-board > .br-badge { display: none; } }
+/* Short upright phones: a dare or a long list of names needs the room more than the route line does. */
+@media (max-width: 899px) and (min-height: 521px) and (max-height: 760px) {
+  html[data-game="bus-ride"] .br:is(.crowded, .dared) .br-route { display: none; }
+  html[data-game="bus-ride"] .br.crowded .br-tile { min-height: 48px; padding: 4px 8px; }
+  html[data-game="bus-ride"] .br.crowded .br-tiles { gap: 6px; }
+}
+
+/* Upright phones: while drinks are handed out, the flipped card stands in for the whole timetable. */
+@media (max-width: 899px) and (min-height: 521px), (max-width: 899px) and (orientation: portrait) {
+  html[data-game="bus-ride"] .br.pyr:is(.give, .take, .call) .br-view { flex: none; min-height: 0; }
+  html[data-game="bus-ride"] .br.pyr:is(.give, .take, .call) .br-tt { display: none; }
+  html[data-game="bus-ride"] .br.pyr:is(.give, .take, .call) .br-match { display: flex; }
+  html[data-game="bus-ride"] .br.pyr:is(.give, .take, .call) .br-panel { flex: 1; max-height: none; }
+}
+
+/* ---- landscape phones and wide screens: the bus or the timetable left, everything else right ---- */
+@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
+  html[data-game="bus-ride"] .match .br { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px 24px; padding: 20px 24px; }
+  html[data-game="bus-ride"] .br > .br-view { grid-area: 1 / 1 / -1 / 2; display: flex; flex-direction: column; justify-content: center; }
+  html[data-game="bus-ride"] .br > .br-board { grid-area: 1 / 2; }
+  html[data-game="bus-ride"] .br > .br-panel, html[data-game="bus-ride"] .br.pyr > .br-panel { grid-area: 2 / 2; max-height: none; }
+  html[data-game="bus-ride"] .br > .br-foot { grid-area: 3 / 2; }
+  html[data-game="bus-ride"] .br.over:has(> .br-view[hidden]) { grid-template-columns: minmax(0, 640px); justify-content: center; }
+  html[data-game="bus-ride"] .br.over:has(> .br-view[hidden]) > * { grid-column: 1; }
+}
+@media (min-width: 900px) and (min-height: 521px) {
+  html[data-game="bus-ride"] .match .br { --cwmax: 104px; max-height: 720px; margin: auto; height: 100%; }
+  html[data-game="bus-ride"] .br-head { font-size: 1.5rem; }
+  html[data-game="bus-ride"] .br-sub { font-size: 1rem; }
+  html[data-game="bus-ride"] .br-board { min-height: 104px; padding: 12px 14px; }
+  html[data-game="bus-ride"] .br-bus { margin-bottom: 30px; }
+  html[data-game="bus-ride"] .br-hands li { padding: 8px; }
+  html[data-game="bus-ride"] .br-mine .brc { --cw: 46px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="bus-ride"] .match > .mbar > * { margin-top: calc(3px + env(safe-area-inset-top)); }
+  html[data-game="bus-ride"] .match > .mbar > .mbar-title { min-width: 128px; }
+  html[data-game="bus-ride"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="bus-ride"] .match > .strip { background: none; }
+  html[data-game="bus-ride"] .match .br { --cwmax: 24dvh; max-width: none; gap: 6px 14px; padding: 4px calc(12px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  html[data-game="bus-ride"] .br.pyr .br-view { min-height: 0; }
+  html[data-game="bus-ride"] .br-board { min-height: 0; padding: 6px 8px; }
+  html[data-game="bus-ride"] .br-head { font-size: 1rem; }
+  html[data-game="bus-ride"] .br-sub { font-size: .8rem; }
+  html[data-game="bus-ride"] .br-board > .br-badge { display: none; }
+  html[data-game="bus-ride"] .br-stop-btn { width: 44px; height: 44px; }
+  html[data-game="bus-ride"] .match .btn.big { min-height: 48px; }
+  html[data-game="bus-ride"] .match .br-guess .btn.big { min-height: 56px; }
+  html[data-game="bus-ride"] .br-mine { min-height: 50px; padding: 4px 8px; }
+  html[data-game="bus-ride"] .br-mine .brc { --cw: 30px; }
+  html[data-game="bus-ride"] .gamepage-body { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="bus-ride"] :is(.br-marker, .br-line-done) { transition: none; }
+}

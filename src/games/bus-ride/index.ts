@@ -1,7 +1,13 @@
+import '@fontsource/overpass/latin-400.css';
+import '@fontsource/overpass/latin-600.css';
+import '@fontsource/overpass/latin-800.css';
+import '@fontsource/overpass-mono/latin-600.css';
+import './theme.css';
 import { parseRules } from '../../drink/night';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
 import type { GameDef } from '../types';
+import { renderHero } from './art';
 import {
   DEFAULT_SETTINGS,
   engine,
@@ -15,6 +21,7 @@ import {
   type PyramidOpt,
 } from './engine';
 import meta from './meta';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const game: GameDef<BusState, BusAction, BusPub, BusPriv, BusSettings> = {
@@ -22,14 +29,14 @@ const game: GameDef<BusState, BusAction, BusPub, BusPriv, BusSettings> = {
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.busLen} stops · pyramid ${s.pyramid}${s.liar ? ' · liar mode' : ''}`,
+    summary: (s) => `${s.busLen} stops, ${s.pyramid === 'auto' ? 'automatic pyramid' : `${s.pyramid}-card pyramid`}${s.liar ? ', liar mode online' : ''}`,
     form(get, set, disabled) {
       const next = (patch: Partial<BusSettings>) => set({ ...get(), night: parseRules(get().night), ...patch });
       return h(
         'div',
         { class: 'settings-form' },
         segmented<BusLen>(
-          'Bus length (right in a row)',
+          'Stops on the bus (right guesses in a row)',
           [
             { value: 3, text: '3' },
             { value: 4, text: '4' },
@@ -40,7 +47,7 @@ const game: GameDef<BusState, BusAction, BusPub, BusPriv, BusSettings> = {
           { disabled },
         ),
         segmented<PyramidOpt>(
-          'Pyramid size',
+          'Pyramid',
           [
             { value: 'auto', text: 'Auto' },
             { value: 10, text: '10 cards' },
@@ -52,13 +59,15 @@ const game: GameDef<BusState, BusAction, BusPub, BusPriv, BusSettings> = {
         ),
         toggle('Liar mode', () => get().liar, (v) => next({ liar: v }), {
           disabled,
-          hint: 'Online only: hands are private and you can bluff a match. Ignored on one phone.',
+          hint: 'Only when everyone has their own phone: hands are secret and you may bluff a match.',
         }),
       );
     },
   },
   engine,
   createUI,
+  renderHero,
+  renderResults,
 };
 
 export default game;

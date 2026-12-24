@@ -1,3 +1,4 @@
+import { guessHint } from '../src/games/bus-ride/text';
 import { describe, expect, it } from 'vitest';
 import { TAGS, TOKENS, type NightRules, type Tag } from '../src/drink';
 import type { Card, Rank, Suit } from '../src/drink/cards';
@@ -13,12 +14,15 @@ import {
   leave,
   parseAction,
   parseSettings,
+  LIMIT_MS,
   parseView,
   privateView,
   publicView,
   pyramidSize,
   rowValue,
+  skip,
   summary,
+  tick,
   warmGuesses,
   type BusAction,
   type BusSettings,
@@ -57,16 +61,18 @@ function autoStep(s: BusState, flipper = 0): BusState {
   const seat = sum.toAct[0]!;
   if (s.phase === 'warm') {
     if (s.sub === 'guess') return must(s, seat, { t: 'guess', g: warmGuesses(s.round)[s.n % warmGuesses(s.round).length]! as never });
-    if (s.sub === 'result') return must(s, seat, { t: 'next' });
+    if (s.sub === 'take') return must(s, seat, { t: 'next' });
     return must(s, seat, { t: 'give', to: (seat + 1) % s.n });
   }
   if (s.phase === 'pyr') {
+    if (s.sub === 'take') return must(s, seat, { t: 'next' });
     if (s.sub === 'flip') return must(s, flipper, { t: 'flip' });
     if (s.sub === 'give') return must(s, seat, { t: 'give', to: (seat + 1) % s.n });
     if (s.sub === 'claim') return must(s, seat, { t: 'claim', yes: handHas(s, seat) });
     return must(s, seat, { t: 'call', target: null });
   }
-  if (s.sub === 'result') return must(s, seat, { t: 'next' });
+  if (s.sub === 'board') return must(s, seat, { t: 'board' });
+  if (s.sub === 'take') return must(s, seat, { t: 'next' });
   return must(s, seat, { t: 'guess', g: busGuesses(s.streak.length)[0]! as never });
 }
 const toPyr = (s: BusState): BusState => {
@@ -142,11 +148,15 @@ describe('bus-ride warm-up', () => {
     expect(apply(s, 1, { t: 'give', to: 2 }, T0)).toBeNull(); // not the giver
     expect(apply(s, 0, { t: 'give', to: 0 }, T0)).toBeNull(); // not self
     s = must(s, 0, { t: 'give', to: 2 });
+    expect(s.sub).toBe('take');
+    expect(s.drinks).toEqual([0, 0, 0]); // nothing counts before they have had it
+    expect(apply(s, 0, { t: 'next' }, T0)).toBeNull();
+    s = must(s, 2, { t: 'next' });
     expect(s.drinks).toEqual([0, 0, 1]);
     expect(s.turn).toBe(1);
     s = must(s, 1, { t: 'guess', g: 'red' }); // 9 of clubs: wrong
-    expect(s.sub).toBe('result');
-    expect(s.pending).toMatchObject({ seat: 1, n: 1 });
+    expect(s.sub).toBe('take');
+    expect(s.due).toMatchObject([{ seat: 1, n: 1, why: 'miss', done: null }]);
     expect(apply(s, 0, { t: 'next' }, T0)).toBeNull();
     expect(apply(s, 1, { t: 'guess', g: 'red' }, T0)).toBeNull(); // wrong sub
     s = must(s, 1, { t: 'next' });
@@ -160,7 +170,7 @@ describe('bus-ride warm-up', () => {
     s = { ...s, round: 4, turn: 0, hands: [[c(2), c(3), c(4)], [c(2), c(3), c(4)]], dealt: [3, 3] };
     s = stack(s, c(5, 'D'), c(5, 'D'));
     const w = must(s, 0, { t: 'guess', g: 'S' });
-    expect(w.pending!.n).toBe(8); // 4 sips * heavy pace
+    expect(w.due[0]!.n).toBe(8); // 4 sips * heavy pace
     expect(must(w, 0, { t: 'next', how: 'drink' }).drinks[0]).toBe(8);
     expect(must(w, 0, { t: 'next', how: 'water' }).drinks[0]).toBe(0);
     expect(apply(w, 0, { t: 'next', how: 'dare' }, T0)).toBeNull(); // level 3: no dare offered
@@ -173,7 +183,7 @@ describe('bus-ride warm-up', () => {
       let s = init(players(3), mk({}, { level: 4, nope }), seed, T0);
       s = stack(s, c(5, 'C'));
       s = must(s, 0, { t: 'guess', g: 'red' });
-      const d = s.pending!.dare;
+      const d = s.due[0]!.dare;
       if (d) {
         const p = DARES.find((x) => x.id === d)!;
         for (const tag of p.tags ?? []) expect(nope.includes(tag)).toBe(false);
@@ -183,10 +193,10 @@ describe('bus-ride warm-up', () => {
     }
     let s = init(players(3), mk({}, { level: 3 }), 3, T0);
     s = must(stack(s, c(5, 'C')), 0, { t: 'guess', g: 'red' });
-    expect(s.pending!.dare).toBeNull();
+    expect(s.due[0]!.dare).toBeNull();
     // everything nope'd -> no dare
     const s2 = must(stack(init(players(3), mk({}, { level: 4, nope: allTags }), 3, T0), c(5, 'C')), 0, { t: 'guess', g: 'red' });
-    expect(s2.pending!.dare === null || !DARES.find((x) => x.id === s2.pending!.dare)!.tags?.length).toBe(true);
+    expect(s2.due[0]!.dare === null || !DARES.find((x) => x.id === s2.due[0]!.dare)!.tags?.length).toBe(true);
   });
 });
 
@@ -214,8 +224,12 @@ describe('bus-ride pyramid', () => {
     expect(s.hands.map((h) => h.length)).toEqual([1, 1, 1]);
     expect(apply(s, 1, { t: 'give', to: 0 }, T0)).toBeNull(); // seat 0 first
     s = must(s, 0, { t: 'give', to: 2 });
-    expect(s.drinks).toEqual([0, 0, 2]);
+    expect(s.sub).toBe('give'); // hand-outs first, then everybody drinks together
     s = must(s, 1, { t: 'give', to: 0 });
+    expect(summary(publicView(s)).toAct).toEqual([2, 0]);
+    s = must(s, 0, { t: 'next' });
+    expect(s.sub).toBe('take');
+    s = must(s, 2, { t: 'next' });
     expect(s.drinks).toEqual([1, 0, 2]);
     expect(s.sub).toBe('flip');
   });
@@ -226,6 +240,7 @@ describe('bus-ride pyramid', () => {
     s = must(s, 0, { t: 'flip' }); // idx 3: ace, row 1 (value 1)? rows 4,3,2,1 -> idx 3 is bottom row
     expect(s.owed).toEqual([{ seat: 1, n: 2 }]);
     s = must(s, 1, { t: 'give', to: 0 });
+    s = must(s, 0, { t: 'next' });
     s = must(s, 0, { t: 'flip' }); // idx 4: 5 -> row 2 (value 2)
     expect(s.owed).toEqual([{ seat: 0, n: 2 }]);
   });
@@ -236,6 +251,9 @@ describe('bus-ride pyramid', () => {
     s = must(s, 0, { t: 'flip' });
     expect(s.phase).toBe('bus');
     expect(s.rider).toBe(1);
+    expect(s.sub).toBe('board');
+    s = must(s, 0, { t: 'board' });
+    expect(s.sub).toBe('guess');
   });
 
   it('rider = most drinks; ties: most cards; then random but deterministic', () => {
@@ -287,8 +305,8 @@ describe('bus-ride the bus', () => {
     n = must(n, 1, { t: 'guess', g: 'higher' }); // 3S ok
     n = must(n, 1, { t: 'guess', g: 'black' }); // 5S ok
     n = must(n, 1, { t: 'guess', g: 'higher' }); // 4D is lower: miss, 4 cards flipped
-    expect(n.sub).toBe('result');
-    expect(n.pending).toMatchObject({ seat: 1, n: 4 });
+    expect(n.sub).toBe('take');
+    expect(n.due).toMatchObject([{ seat: 1, n: 4 }]);
     expect(n.streak).toEqual([]);
     expect(apply(n, 1, { t: 'guess', g: 'red' }, T0)).toBeNull(); // must settle first
     n = must(n, 1, { t: 'next' });
@@ -301,11 +319,11 @@ describe('bus-ride the bus', () => {
   it('a tie on higher/lower is a miss; a first-card miss costs 1 sip', () => {
     let s = busState(deckOf(c(2, 'C'), c(5, 'S'), c(5, 'H')));
     s = must(s, 1, { t: 'guess', g: 'red' }); // 2C: miss
-    expect(s.pending!.n).toBe(1);
+    expect(s.due[0]!.n).toBe(1);
     s = must(s, 1, { t: 'next' });
     s = must(s, 1, { t: 'guess', g: 'black' }); // 5S ok
     s = must(s, 1, { t: 'guess', g: 'higher' }); // 5H equal: miss, 2 cards -> 2 sips
-    expect(s.pending!.n).toBe(2);
+    expect(s.due[0]!.n).toBe(2);
   });
 
   it('caps the ride at 30 flips and the bus breaks down', () => {
@@ -313,7 +331,7 @@ describe('bus-ride the bus', () => {
     let s = busState(Array.from({ length: 40 }, () => lose[0]!), { need: 5 }); // always a black 2
     let guard = 0;
     while (s.phase === 'bus' && guard++ < 200) {
-      if (s.sub === 'result') s = must(s, 1, { t: 'next' });
+      if (s.sub === 'take') s = must(s, 1, { t: 'next' });
       else s = must(s, 1, { t: 'guess', g: 'red' }); // always wrong
     }
     expect(s.phase).toBe('over');
@@ -391,7 +409,11 @@ describe('bus-ride liar mode', () => {
     s = must(s, 2, { t: 'call', target: null });
     s = must(s, 3, { t: 'call', target: 2 }); // wrong? seat2 lies, so right
     // seat1 lied & was called -> double (2). seat2 lied & called by 3 -> 2. seat1 called seat0 (truthful) -> 2 more.
-    expect(s.drinks).toEqual([0, 4, 2, 0]);
+    expect(s.due.map((d) => [d.seat, d.n, d.why])).toEqual([
+      [1, 2, 'doubt'],
+      [1, 2, 'lie'],
+      [2, 2, 'lie'],
+    ]);
     expect(s.reveals.map((r) => [r.seat, r.truth])).toEqual([
       [0, true],
       [1, false],
@@ -402,7 +424,8 @@ describe('bus-ride liar mode', () => {
     expect(s.owed).toEqual([{ seat: 0, n: 1 }]);
     expect(s.hands[0]).toEqual([]);
     s = must(s, 0, { t: 'give', to: 3 });
-    expect(s.drinks[3]).toBe(1);
+    for (const i of [1, 2, 3]) s = must(s, i, { t: 'next' });
+    expect(s.drinks).toEqual([0, 4, 2, 1]);
     expect(s.sub).toBe('flip');
   });
 
@@ -417,7 +440,8 @@ describe('bus-ride liar mode', () => {
     t = must(t, 0, { t: 'claim', yes: true });
     t = must(t, 1, { t: 'claim', yes: false });
     t = must(t, 2, { t: 'claim', yes: false });
-    for (const i of [0, 1, 2]) t = must(t, i, { t: 'call', target: null });
+    expect(apply(t, 0, { t: 'call', target: null }, T0)).toBeNull(); // the only claimer has nobody to doubt
+    for (const i of [1, 2]) t = must(t, i, { t: 'call', target: null });
     expect(t.owed).toEqual([{ seat: 0, n: 1 }]);
     expect(t.hands[0]).toEqual([c(2)]); // bluff keeps its card
     s = t;
@@ -479,7 +503,10 @@ describe('bus-ride robustness', () => {
     bad((v) => (v.pub.hands[0][0] = { r: 99, s: 'S' }));
     bad((v) => (v.pub.drinks = [1]));
     bad((v) => (v.pub.rows = [3, 3]));
-    bad((v) => (v.priv = { hand: [] }));
+    bad((v) => (v.priv = { hand: [], claim: null, call: null })); // secrets only in liar mode
+    bad((v) => (v.pub.due = [{ seat: 0, n: 1 }]));
+    bad((v) => (v.pub.waters = null));
+    bad((v) => (v.pub.marks = [[1], [], []]));
     bad((v) => (v.pub.last = { k: 'guess' }));
     expect(parseView(null)).toBeNull();
     expect(parseView({ pub: 5, priv: null })).toBeNull();
@@ -559,6 +586,188 @@ describe('bus-ride robustness', () => {
   });
 });
 
+describe('bus-ride rule fixes', () => {
+  const liar = (n: number, hands: Card[][], pyr: Card = c(7)): BusState => ({
+    ...init(players(n), mk({ liar: true }), 5, T0, 'online'),
+    phase: 'pyr',
+    sub: 'flip',
+    hands,
+    dealt: hands.map((h) => h.length),
+    pyr: [pyr, ...Array.from({ length: 9 }, () => c(1))],
+  });
+
+  it('a drink handed to you can be water: it counts as water, not as sips', () => {
+    let s = stack(init(players(3), mk(), 1, T0), c(3, 'H'));
+    s = must(s, 0, { t: 'guess', g: 'red' });
+    s = must(s, 0, { t: 'give', to: 2 });
+    s = must(s, 2, { t: 'next', how: 'water' });
+    expect(s.drinks).toEqual([0, 0, 0]);
+    const sum = summary(publicView(s));
+    expect(sum.counts).toEqual({ shots: [0, 0, 0], finishes: [0, 0, 0], waters: [0, 0, 1] });
+    expect(s.gave).toEqual([1, 0, 0]);
+    // the penalty for losing in liar mode too
+    let l = liar(3, [[c(2)], [c(3)], [c(4)]]);
+    l = must(l, 0, { t: 'flip' });
+    l = must(l, 0, { t: 'claim', yes: true });
+    l = must(l, 1, { t: 'claim', yes: false });
+    l = must(l, 2, { t: 'claim', yes: false });
+    l = must(l, 1, { t: 'call', target: 0 });
+    l = must(l, 2, { t: 'call', target: null });
+    expect(l.due).toMatchObject([{ seat: 0, why: 'lie', n: 2 }]);
+    l = must(l, 0, { t: 'next', how: 'water' });
+    expect(l.drinks[0]).toBe(0);
+    expect(l.waters[0]).toBe(1);
+  });
+
+  it('liar mode never waits forever: the host answers for idle players when time is up', () => {
+    let s = liar(3, [[c(7, 'H')], [c(3)], [c(4)]]);
+    s = must(s, 0, { t: 'flip' });
+    expect(publicView(s)).toMatchObject({ limitMs: LIMIT_MS.claim, timer: 1 });
+    s = must(s, 0, { t: 'claim', yes: true });
+    expect(tick(s, T0 + LIMIT_MS.claim! - 1)).toBeNull();
+    let at = T0 + LIMIT_MS.claim!;
+    s = tick(s, at)!;
+    expect(s.sub).toBe('call');
+    expect(s.claims).toEqual([true, false, false]);
+    expect(publicView(s).timer).toBe(2);
+    at += LIMIT_MS.call!;
+    s = tick(s, at)!;
+    expect(s.sub).toBe('give');
+    expect(publicView(s).timer).toBeNull();
+    s = apply(s, 0, { t: 'give', to: 1 }, at)!;
+    expect(s.sub).toBe('take');
+    s = tick(s, at + LIMIT_MS.take!)!;
+    expect(s.sub).toBe('flip');
+    expect(s.drinks).toEqual([0, 1, 0]);
+    // one phone: no clock
+    let p = stack(init(players(3), mk(), 1, T0, 'pass'), c(3, 'C'));
+    p = must(p, 0, { t: 'guess', g: 'red' });
+    expect(tick(p, T0 + 9e9)).toBeNull();
+  });
+
+  it('skip covers every stage that waits for somebody, and nobody drinks for it', () => {
+    let s = init(players(3), mk({ liar: true }), 8, T0, 'online');
+    // Skipping every single warm-up turn still deals four cards each, so later rounds can compare.
+    for (let i = 0; i < 12; i++) {
+      expect(skip(s, (s.turn + 1) % 3, T0)).toBeNull();
+      s = skip(s, s.turn, T0)!;
+    }
+    expect(s.phase).toBe('pyr');
+    expect(s.hands.map((h) => h.length)).toEqual([4, 4, 4]);
+    expect(s.drinks).toEqual([0, 0, 0]);
+    // whatever stage a real match is in, skipping the people it waits for always gets on with it
+    for (const isLiar of [false, true]) {
+      for (let seed = 1; seed <= 12; seed++) {
+        let g = init(players(4), mk({ liar: isLiar }), seed, T0, 'online');
+        const seen = new Set<string>();
+        for (let i = 0; i < 400 && g.phase !== 'over'; i++) {
+          const before = g;
+          if (g.sub !== 'flip' && g.sub !== 'board') {
+            seen.add(g.sub);
+            let k = g;
+            for (const seat of summary(publicView(g)).toAct) k = skip(k, seat, T0) ?? k;
+            expect(k === g || (k.sub === g.sub && k.phase === g.phase && k.turn === g.turn && k.owed.length === g.owed.length && g.sub !== 'guess'), g.sub).toBe(false);
+            expect(k.drinks).toEqual(g.drinks);
+          }
+          g = autoStep(before);
+        }
+        expect(seen.has('guess') && seen.has('take')).toBe(true);
+      }
+    }
+  });
+
+  it('skip never crashes round 2 after a skipped round 1', () => {
+    let s = init(players(2), mk(), 4, T0, 'online');
+    s = skip(s, 0, T0)!;
+    s = skip(s, 1, T0)!;
+    expect(apply(s, 0, { t: 'guess', g: 'higher' }, T0)).not.toBeNull();
+  });
+
+  it('liar mode leaks nothing before the reveal', () => {
+    const honest = [[c(7, 'H'), c(7, 'C'), c(2)], [c(3)], [c(4)]];
+    const bluff = [[c(9, 'H'), c(9, 'C'), c(2)], [c(3)], [c(4)]];
+    const views = (hands: Card[][]) => {
+      const out: unknown[] = [];
+      let s = liar(3, hands);
+      const look = () => out.push(publicView(s), privateView(s, 1), privateView(s, 2));
+      s = must(s, 1, { t: 'flip' });
+      s = must(s, 0, { t: 'claim', yes: true });
+      expect(publicView(s).claims).toEqual([null, null, null]); // the answer stays hidden until everyone has answered
+      expect(publicView(s).decided).toEqual([true, false, false]);
+      look();
+      s = must(s, 1, { t: 'claim', yes: false });
+      s = must(s, 2, { t: 'claim', yes: false });
+      look();
+      s = must(s, 1, { t: 'call', target: null });
+      expect(publicView(s).calls).toEqual([null, null, null]);
+      s = must(s, 2, { t: 'call', target: null });
+      look();
+      s = must(s, 0, { t: 'give', to: 1 });
+      look();
+      s = must(s, 1, { t: 'next' });
+      look();
+      return { out, s };
+    };
+    const a = views(honest);
+    const b = views(bluff);
+    // Nobody doubted the claim, so the table sees exactly the same whether it was true or not.
+    expect(JSON.stringify(a.out)).toBe(JSON.stringify(b.out));
+    expect(a.s.bluffs).toEqual([0, 0, 0]);
+    expect(b.s.bluffs).toEqual([1, 0, 0]);
+    expect(publicView(b.s).bluffs).toEqual([0, 0, 0]);
+    expect(a.s.hands[0]).toHaveLength(2); // one card was played
+    expect(b.s.hands[0]).toHaveLength(3);
+  });
+
+  it('the undrawn deck, the seed and face-down pyramid cards never leave the host', () => {
+    let s = init(players(4), mk(), 31, T0, 'online');
+    for (let i = 0; i < 300 && s.phase !== 'over'; i++) {
+      const pub = publicView(s) as unknown as Record<string, unknown>;
+      expect(pub.deck).toBeUndefined();
+      expect(pub.rng).toBeUndefined();
+      expect(pub.settings).toBeUndefined();
+      expect((pub.pyr as unknown[]).slice(s.flipped).every((x) => x === null)).toBe(true);
+      expect(privateView(s, 0)).toBeNull();
+      s = autoStep(s);
+    }
+    expect(s.phase).toBe('over');
+  });
+
+  it('a player who leaves is never drunk for, doubted or handed anything', () => {
+    // the target of a pending gift leaves
+    let s = stack(init(players(3), mk(), 1, T0), c(3, 'H'));
+    s = must(s, 0, { t: 'guess', g: 'red' });
+    expect(apply(leave(s, 2, T0)!, 0, { t: 'give', to: 2 }, T0)).toBeNull();
+    s = must(s, 0, { t: 'give', to: 2 });
+    const a = leave(s, 2, T0)!;
+    expect(a.sub).toBe('guess');
+    expect(a.drinks[2]).toBe(0);
+    // the only claimer leaves while the others decide
+    let l = liar(3, [[c(2)], [c(3)], [c(4)]]);
+    l = must(l, 0, { t: 'flip' });
+    l = must(l, 0, { t: 'claim', yes: true });
+    l = must(l, 1, { t: 'claim', yes: false });
+    l = must(l, 2, { t: 'claim', yes: false });
+    l = must(l, 1, { t: 'call', target: 0 });
+    const b = leave(l, 0, T0)!;
+    expect(b.sub).toBe('flip');
+    expect(b.due).toEqual([]);
+  });
+
+  it('End stops the game in any phase and says so', () => {
+    expect(parseAction({ t: 'end' })).toEqual({ t: 'end' });
+    let s = init(players(3), mk(), 3, T0);
+    for (let i = 0; i < 300 && s.phase !== 'over'; i++) {
+      const e = must(s, 1, { t: 'end' });
+      expect(e.endReason).toBe('ended');
+      const v = JSON.parse(JSON.stringify({ pub: publicView(e), priv: null }));
+      expect(parseView(v)).toEqual(v);
+      expect(summary(publicView(e)).outcome!.winners).toEqual([]);
+      s = autoStep(s);
+    }
+  });
+});
+
 describe('bus-ride full matches (MatchRunner)', () => {
   for (const [n, liar, mode] of [
     [2, false, 'pass'],
@@ -577,14 +786,16 @@ describe('bus-ride full matches (MatchRunner)', () => {
         let a: BusAction;
         if (s.phase === 'warm') {
           if (s.sub === 'guess') a = { t: 'guess', g: warmGuesses(s.round)[guard % warmGuesses(s.round).length]! as never };
-          else if (s.sub === 'result') a = { t: 'next', how: s.pending!.dare && guard % 3 === 0 ? 'dare' : 'drink' };
+          else if (s.sub === 'take') a = { t: 'next', how: s.due[0]!.dare && guard % 3 === 0 ? 'dare' : 'drink' };
           else a = { t: 'give', to: (seat + 1) % n };
         } else if (s.phase === 'pyr') {
           if (s.sub === 'flip') a = { t: 'flip' };
+          else if (s.sub === 'take') a = { t: 'next', how: guard % 5 === 0 ? 'water' : 'drink' };
           else if (s.sub === 'give') a = { t: 'give', to: (seat + 1) % n };
           else if (s.sub === 'claim') a = { t: 'claim', yes: guard % 2 === 0 };
           else a = { t: 'call', target: s.claims.findIndex((v, i) => v === true && i !== seat) >= 0 && guard % 2 ? s.claims.findIndex((v, i) => v === true && i !== seat) : null };
-        } else if (s.sub === 'result') a = { t: 'next' };
+        } else if (s.sub === 'board') a = { t: 'board' };
+        else if (s.sub === 'take') a = { t: 'next' };
         else a = { t: 'guess', g: busGuesses(s.streak.length)[guard % 2]! as never };
         expect(r.submit(seat, a), JSON.stringify(a)).toBe(true);
       }
@@ -596,4 +807,21 @@ describe('bus-ride full matches (MatchRunner)', () => {
       r.stop();
     });
   }
+});
+
+describe('bus-ride guess hints', () => {
+  const c = (r: number) => ({ id: r, r, s: 'S' }) as unknown as Parameters<typeof guessHint>[1][number];
+  it('says when a guess cannot win', () => {
+    expect(guessHint('inside', [c(5), c(6)])).toBe('no card fits');
+    expect(guessHint('inside', [c(11), c(11)])).toBe('no card fits');
+    expect(guessHint('outside', [c(1), c(13)])).toBe('no card fits');
+    expect(guessHint('higher', [c(13)])).toBe('no card fits');
+    expect(guessHint('lower', [c(1)])).toBe('no card fits');
+  });
+  it('names the cards otherwise', () => {
+    expect(guessHint('inside', [c(3), c(11)])).toBe('between 3 and J');
+    expect(guessHint('outside', [c(11), c(3)])).toBe('under 3 or over J');
+    expect(guessHint('outside', [c(1), c(8)])).toBe('over 8');
+    expect(guessHint('higher', [c(1)])).toBe('than A (low)');
+  });
 });
