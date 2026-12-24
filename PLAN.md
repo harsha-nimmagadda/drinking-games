@@ -52,6 +52,9 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
     public, never the order of the deck. Not tried: real phones, sounds by ear.
   - Spin & Sip: done (2026-12-24). Fairground stall: new `spinning` phase (host-timed, so no screen shows the result early), swipe sets the
     spin's look only, card slides over the attraction, prize board with the longest lucky streak; shorter wedge names, rule bugs fixed.
+  - Sip Dice: in progress (2026-12-24).
+  - Quick Fire: in progress (2026-12-24).
+  - Power Hour: in progress (2026-12-24).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.
