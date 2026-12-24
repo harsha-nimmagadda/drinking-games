@@ -334,7 +334,10 @@ export class MatchScreen {
 
   private renderStrip(sum: ViewSummary, viewer: Seat | null): void {
     const { players, localSeats } = this.opts;
-    const gone = this.opts.source.gone?.() ?? new Set<Seat>();
+    const gone = new Set<Seat>(this.opts.source.gone?.());
+    // Guests only have the view: every game lists who left in its public `gone` array.
+    const pubGone = (this.opts.source.view(null).pub as { gone?: unknown }).gone;
+    if (Array.isArray(pubGone)) pubGone.forEach((g, i) => g === true && gone.add(i));
     const sig = JSON.stringify([sum.toAct, sum.scores, sum.teams, sum.outcome?.winners, viewer, [...gone], players.map((p) => p.kind)]);
     if (sig === this.stripSig) return;
     this.stripSig = sig;

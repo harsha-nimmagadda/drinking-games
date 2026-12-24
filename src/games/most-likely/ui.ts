@@ -114,15 +114,20 @@ export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv
 
   // ---- voting ---------------------------------------------------------------------------------
 
+  /** A name tapped but not sealed yet. It survives a redraw of the same ballot, e.g. when somebody leaves. */
+  let tapped: { ballot: string; seat: Seat } | null = null;
+
   function buildPick(pub: MLPub, priv: MLPriv | null, viewer: Seat): void {
-    let draft = priv?.vote ?? null;
-    const kept = draft;
+    const ballot = `${pub.round}:${viewer}`;
+    const kept = priv?.vote ?? null;
+    let draft = tapped?.ballot === ballot && !pub.gone[tapped.seat] ? tapped.seat : kept;
     const live = ctx.players.filter((p) => !pub.gone[p.seat]);
     const compact = live.length > 8 && live.every((p) => nameSize(p.name) !== ' xlong');
     const seal = bigButton(
       '',
       () => {
         if (draft === null) return;
+        tapped = null;
         ctx.act({ t: 'vote', target: draft }, viewer);
       },
       { variant: 'primary' },
@@ -138,6 +143,7 @@ export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv
           on: {
             click: () => {
               draft = p.seat;
+              tapped = { ballot, seat: p.seat };
               sounds.pick();
               sync();
             },
@@ -396,7 +402,7 @@ export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv
           ? pub.stage === 'ready'
             ? 'opened'
             : pub.stage!
-          : `${picking ? 'pick' : 'wait'}:${viewer}:${pub.recast}:${pub.timer}`;
+          : `${picking ? 'pick' : 'wait'}:${viewer}:${pub.recast}:${pub.timer}:${picking ? pub.gone.map(Number).join('') : ''}`;
     const k = `${pub.round}:${step}`;
     if (k !== key) {
       const before = key;
