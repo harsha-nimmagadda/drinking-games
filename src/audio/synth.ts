@@ -44,13 +44,30 @@ export class Synth {
         comp.threshold.value = -12;
         comp.ratio.value = 6;
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.5;
+        this.master.gain.value = 0.5 * this._volume;
         this.master.connect(comp).connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume();
     } catch {
       this.ctx = null;
     }
+  }
+
+  /** The AudioContext (null until the first user gesture). Used by the sample player. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /** Master bus to connect sounds to (respects the volume setting). */
+  get output(): AudioNode | null {
+    return this.master;
+  }
+
+  private _volume = 1;
+  /** 0..1 master volume. */
+  setVolume(v: number): void {
+    this._volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = 0.5 * this._volume;
   }
 
   get ready(): boolean {

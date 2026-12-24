@@ -157,7 +157,9 @@ describe('ring-of-rules rules', () => {
     expect(s.endReason).toBe('cup');
     expect(s.finisher).toBe(drawer);
     expect(s.drinks[drawer]).toBe(drinkUnits({ k: 'finish' }));
-    expect(summary(publicView(s)).outcome?.winners).toEqual([drawer]);
+    const out = summary(publicView(s)).outcome!;
+    expect(out.winners).toEqual([]); // nobody wins for drinking most
+    expect(out.text).toContain(`{seat:${drawer}}`);
   });
 
   it('Ace cascades from the drawer through everyone; 3 is me; 2 is you (not yourself)', () => {

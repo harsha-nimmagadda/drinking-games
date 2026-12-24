@@ -1,3 +1,4 @@
+import { seatToken } from '../outcome';
 import { eligible, pickPrompt } from '../../drink/content';
 import { newDeck, parseCard, isRed, type Card, type Suit } from '../../drink/cards';
 import { drinkUnits, scaleDrink } from '../../drink/drinks';
@@ -765,6 +766,17 @@ export function parseView(x: unknown): BusView | null {
   };
 }
 
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: BusState, seat: Seat, _now: number): BusState | null {
+  if (s.phase === 'over' || s.gone[seat]) return null;
+  if (s.sub === 'give') return s.owed[0]?.seat === seat ? afterGive({ ...s, owed: s.owed.slice(1) }) : null;
+  if (s.phase === 'bus') return seat === s.rider ? over(s, 'left') : null;
+  if (s.phase === 'warm') return seat === s.turn ? advanceWarm(s) : null;
+  if (s.sub === 'claim' && s.claims[seat] === null) return settleLiar({ ...s, claims: s.claims.map((c, i) => (i === seat ? false : c)) });
+  if (s.sub === 'call' && s.calls[seat] === null) return settleLiar({ ...s, calls: s.calls.map((c, i) => (i === seat ? -1 : c)) });
+  return null;
+}
+
 export function summary(p: BusPub): ViewSummary {
   const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
@@ -791,16 +803,15 @@ export function summary(p: BusPub): ViewSummary {
 }
 
 function outcome(p: BusPub): Outcome {
-  const live = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]);
-  const low = live.length ? Math.min(...live.map((i) => p.drinks[i]!)) : 0;
-  const winners = p.endReason === 'left' ? [] : live.filter((i) => p.drinks[i] === low);
+  const rider = seatToken(p.rider);
+  const title = p.endReason === 'bus' ? 'End of the line!' : p.endReason === 'breakdown' ? 'The bus broke down!' : 'Everybody off!';
   const text =
     p.endReason === 'bus'
-      ? `Rider got off the bus after ${p.flips} flips`
+      ? `${rider} got off the bus after ${p.flips} flips`
       : p.endReason === 'breakdown'
-        ? `The bus broke down after ${p.flips} flips: rider walks free`
+        ? `${rider} walks free after ${p.flips} flips`
         : 'The table broke up early';
-  return { winners, text };
+  return { winners: [], title, text };
 }
 
 export const engine: GameEngine<BusState, BusAction, BusPub, BusPriv, BusSettings> = {
@@ -812,4 +823,5 @@ export const engine: GameEngine<BusState, BusAction, BusPub, BusPriv, BusSetting
   parseView,
   summary,
   leave,
+  skip,
 };

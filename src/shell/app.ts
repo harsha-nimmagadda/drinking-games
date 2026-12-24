@@ -3,8 +3,8 @@ import { loadNight, parseRules, saveNight } from '../drink/night';
 import { renderNightScreen } from '../drink/nightScreen';
 import { leaderboard } from '../drink/tally';
 import { levelBadge } from '../drink/ui';
-import { GAMES, getGame } from '../games/registry';
-import type { GameDef, PlayerInfo } from '../games/types';
+import { GAMES, getMeta, loadGame } from '../games/registry';
+import type { GameDef, GameMeta, PlayerInfo } from '../games/types';
 import { cleanText } from '../games/util';
 import { hostGame, joinGame, NetError, normalizeCode } from '../net';
 import { seatColor } from '../party/colors';
@@ -17,6 +17,7 @@ import { OnlineRoom } from './online';
 import { displayName, loadPrefs, savePrefs, type LocalSeatPref, type Prefs } from './prefs';
 import { MatchRunner } from './runner';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
 
 /** Anything that owns network resources and must be torn down when leaving (online room). */
 export interface Disposable {
@@ -29,6 +30,8 @@ export class App {
   private runner: MatchRunner | null = null;
   private room: Disposable | null = null;
   private installer = new Installer();
+  /** Bumped on every screen change, so a game that finishes loading late does not steal the screen. */
+  private nav = 0;
 
   constructor(readonly root: HTMLElement) {}
 
@@ -45,6 +48,7 @@ export class App {
   }
 
   private stopAll(): void {
+    this.nav++;
     closeAllModals();
     clearToasts();
     this.match?.destroy();
@@ -58,12 +62,14 @@ export class App {
   /** Tear down whatever is running and show the home screen. */
   home(): void {
     this.stopAll();
+    setActiveGame(null);
     this.renderHome();
   }
 
   /** Open the "Tonight" setup & tally screen. */
   openTonight(focus: 'setup' | 'tally' = 'setup'): void {
     this.stopAll();
+    setActiveGame(null);
     renderNightScreen(this.root, { focus, onDone: () => this.home() });
   }
 
@@ -98,10 +104,14 @@ export class App {
       sfx.setMuted(!sfx.muted);
       syncMute();
     });
+    const vol = h('input', { class: 'vol', attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' } });
+    vol.value = String(Math.round(sfx.volume * 100));
+    vol.addEventListener('input', () => sfx.setVolume(Number(vol.value) / 100));
+    vol.addEventListener('change', () => sfx.play('claim'));
     const cards = GAMES.map((g, i) => {
       const card = h(
         'button',
-        { class: 'card', attrs: { type: 'button' }, on: { click: () => this.gamePage(g) } },
+        { class: 'card', attrs: { type: 'button' }, on: { click: () => void this.openGame(g) } },
         iconEl(g),
         h('span', { class: 'card-name', text: g.name }),
         h('span', { class: 'card-blurb', text: g.blurb }),
@@ -119,7 +129,7 @@ export class App {
     const night = loadNight();
     const top = leaderboard()[0];
     const crewText = night.crew.length === 0 ? 'No crew set' : `${night.crew.length} in crew`;
-    const topText = top && top.units > 0 ? `🏆 ${top.name} (${top.units} u)` : null;
+    const topText = top && top.units > 0 ? `🏆 ${top.name} (${top.units} 🍺)` : null;
 
     const screen = h(
       'div',
@@ -150,15 +160,29 @@ export class App {
         topText ? h('span', { text: `· ${topText}` }) : null,
       ),
       GAMES.length ? h('div', { class: 'shelf' }, ...cards) : h('p', { class: 'hint', text: 'No games installed yet.' }),
-      h('div', { class: 'home-row' }, mute, install),
+      h('div', { class: 'home-row' }, mute, vol, install),
     );
     this.root.replaceChildren(screen);
   }
 
   // ---- game page ----------------------------------------------------------------------------
 
+  /** Load the game's chunk, then show its page. */
+  private async openGame(meta: GameMeta): Promise<void> {
+    const nav = this.nav;
+    let game: GameDef;
+    try {
+      game = await loadGame(meta.id);
+    } catch {
+      if (nav === this.nav) await this.alert(`Could not load ${meta.name}`, 'Check your connection, refresh the page and try again.');
+      return;
+    }
+    if (nav === this.nav) this.gamePage(game);
+  }
+
   gamePage(game: GameDef): void {
     this.stopAll();
+    setActiveGame(game.id);
     const settingsBox = h('div', { class: 'game-settings' });
     const renderSettings = () =>
       settingsBox.replaceChildren(
@@ -184,7 +208,7 @@ export class App {
       h(
         'div',
         { class: 'gamepage-body' },
-        h('div', { class: 'gamepage-top' }, iconEl(game), h('div', null, h('h3', { class: 'sub', text: 'How to play' }), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r }))))),
+        h('div', { class: 'gamepage-top' }, game.renderHero ? game.renderHero() : iconEl(game), h('div', null, h('h3', { class: 'sub', text: 'How to play' }), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r }))))),
         h('div', { class: 'menu' }, ...modes),
         h('section', { class: 'panel' }, h('h3', { class: 'sub', text: 'Settings' }), settingsBox),
       ),
@@ -292,6 +316,7 @@ export class App {
       localSeats,
       mode: 'pass',
       source: runnerSource(runner),
+      canEnd: true,
       onBack: () => {
         if (runner.over) return this.gamePage(game);
         void confirmDialog({ title: 'Quit this match?', ok: 'Quit', cancel: 'Keep playing', danger: true }).then((yes) => {
@@ -373,7 +398,7 @@ export class App {
     try {
       const session = await joinGame(code, displayName(this.prefs));
       wait.close();
-      if (!getGame(session.lobby.game)) {
+      if (!getMeta(session.lobby.game)) {
         session.leave();
         await this.alert('Could not join', 'The host is playing a game this version does not have. Refresh the page to update, then try again.');
         return;
@@ -392,11 +417,11 @@ export class App {
   }
 }
 
-export function playersText(g: GameDef): string {
+export function playersText(g: GameMeta): string {
   return g.minPlayers === g.maxPlayers ? `${g.minPlayers}` : `${g.minPlayers}–${g.maxPlayers}`;
 }
 
-export function iconEl(g: GameDef): HTMLElement {
+export function iconEl(g: GameMeta): HTMLElement {
   const wrap = h('span', { class: 'card-icon', attrs: { 'aria-hidden': 'true' } });
   wrap.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">${g.icon}</svg>`;
   return wrap;

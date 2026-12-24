@@ -252,9 +252,8 @@ select option { background: var(--panel-solid); color: var(--text); }
 .mbar-title h2 { font-size: 1.35rem; font-weight: 900; line-height: 1.1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mbar-status { color: var(--dim); font-size: .92rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
 .mbar-btns { display: flex; gap: 6px; }
-.strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 4px 10px 6px; width: 100%; }
-.strip.many { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.strip.many::-webkit-scrollbar { display: none; }
+.strip { position: relative; display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 6px; padding: 4px 10px 6px; width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.strip::-webkit-scrollbar { display: none; }
 .chip {
   flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; font-size: .88rem;
   background: var(--panel); border: 2px solid transparent; color: var(--text); white-space: nowrap; min-height: 34px;
@@ -272,6 +271,24 @@ select option { background: var(--panel-solid); color: var(--text); }
 .chip.won .chip-score { color: #1b1035; }
 .stage-wrap { position: relative; flex: 1; width: 100%; min-height: 0; display: flex; }
 .stage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
+/* "Your turn!" (online, for the one player everybody waits for) and the host's skip-an-idle-player bar */
+.mbar-status.my-turn { color: var(--accent); animation: my-turn-pulse 1.6s ease-in-out infinite; }
+@keyframes my-turn-pulse { 50% { opacity: .55; } }
+.turn-banner {
+  position: absolute; left: 50%; top: 38%; z-index: 6; pointer-events: none; padding: 12px 28px; border-radius: 22px;
+  border: 3px solid var(--ink); background: var(--panel-solid); color: var(--text); box-shadow: var(--shadow);
+  font-family: var(--font-display); font-size: clamp(1.8rem, 8vw, 2.8rem); font-weight: 900; white-space: nowrap;
+  animation: turn-banner 1.5s ease-out forwards;
+}
+@keyframes turn-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.07); }
+  24% { transform: translate(-50%, -50%) scale(1); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(1); }
+}
+.idle-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; width: 100%; padding: 4px 12px 6px; font-size: .92rem; font-weight: 700; color: var(--dim); }
+.vol { width: 120px; min-height: 44px; accent-color: var(--accent); }
 .curtain { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg); }
 .curtain-card { max-width: 420px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 14px; padding: 28px 22px; border-radius: 28px; background: var(--panel-solid); border: 2px solid var(--border); box-shadow: var(--shadow); }
 .curtain-big { font-family: var(--font-display); font-size: 1.7rem; font-weight: 900; margin: 0; color: var(--text); }
@@ -476,6 +493,8 @@ textarea.pk-input { min-height: 96px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .mbar-status.my-turn { animation: none; }
+  .turn-banner { animation: none; opacity: 1; transform: translate(-50%, -50%); }
 }
 @media (max-width: 480px) {
   .mbar { gap: 6px; padding-left: 8px; padding-right: 8px; }
@@ -492,11 +511,41 @@ textarea.pk-input { min-height: 96px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .mbar { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 2px; }
-  .strip { padding: 2px 10px 4px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
   .home { padding-top: 12px; gap: 10px; }
   .logo { font-size: 2.3rem; }
   .tagline { display: none; }
   .pk-prompt { padding: 10px 14px; }
+  /* One top row: back, title, players, buttons. */
+  .match { display: grid; grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto; grid-template-rows: auto auto auto minmax(0, 1fr); align-items: stretch; }
+  .match > .mbar { display: contents; }
+  .match > .mbar > * { grid-row: 1; align-self: center; margin-top: calc(4px + env(safe-area-inset-top)); }
+  .match > .mbar > .icon-btn { margin-left: calc(8px + env(safe-area-inset-left)); }
+  .match > .mbar > .mbar-title { max-width: 30vw; margin-left: 8px; }
+  .match > .mbar > .mbar-btns { grid-column: 4; margin-right: calc(8px + env(safe-area-inset-right)); }
+  .match .mbar-title h2 { font-size: 1.05rem; }
+  .match .mbar-status { font-size: .78rem; }
+  .match .icon-btn { width: 38px; height: 38px; }
+  .match > .strip { grid-area: 1 / 3; align-self: center; padding: 6px 10px 2px; min-width: 0; }
+  .match > .banner { grid-area: 2 / 1 / 3 / -1; }
+  .match > .idle-bar { grid-area: 3 / 1 / 4 / -1; }
+  .match > .stage-wrap { grid-area: 4 / 1 / 5 / -1; min-width: 0; }
+  /* The board (body) fills the left; turn, prompt and buttons sit in a column on the right. */
+  .match .pk-screen {
+    display: grid; max-width: none; gap: 8px 14px; padding: 6px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .match .pk-body { grid-area: 1 / 1 / -1 / 2; min-height: 0; overflow-y: auto; }
+  .match .pk-head { grid-area: 1 / 2; }
+  .match .pk-prompt-wrap { grid-area: 2 / 2; min-height: 0; overflow-y: auto; }
+  .match .pk-foot { grid-area: 3 / 2; }
+  .match .pk-screen:has(> .pk-body:empty) { grid-template-columns: minmax(0, 1fr); }
+  .match .pk-screen:has(> .pk-body:empty) > * { grid-column: 1; }
+  .match .btn.big { min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+  .match .pk-prompt-main { font-size: clamp(1.3rem, 3.4vw, 1.7rem); }
+  .curtain { padding: 8px 16px; }
+  .curtain-card { gap: 6px; padding: 12px 22px; }
+  .curtain-card .avatar { width: 48px; height: 48px; font-size: 1.3rem; }
+  .curtain-card p { margin: 0; }
 }
 
 /* =============================================================================================

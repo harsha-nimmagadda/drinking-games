@@ -1,3 +1,4 @@
+import { seatTokens } from '../outcome';
 import { eligible, pickPrompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, LEVELS, parseRules, type Level, type NightRules } from '../../drink/night';
@@ -575,6 +576,15 @@ export function leave(s: MLState, seat: Seat, _now: number): MLState | null {
   return next;
 }
 
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: MLState, seat: Seat, _now: number): MLState | null {
+  if (s.phase !== 'vote' || s.gone[seat] || s.voted[seat]) return null;
+  const voted = s.voted.slice();
+  voted[seat] = true; // counted as a blank vote
+  const next: MLState = { ...s, voted };
+  return liveSeats(s.n, s.gone).every((i) => voted[i]) ? resolveVoting(next) : next;
+}
+
 export function summary(p: MLPub): ViewSummary {
   const scores = p.scores.slice();
   const drinks = p.drinks.slice();
@@ -636,14 +646,15 @@ export function computeAwards(p: Pick<MLPub, 'n' | 'scores' | 'gone'>): {
 function outcome(p: MLPub): Outcome {
   const { mostLikely, mystery, maxVotes, minVotes } = computeAwards(p);
   if (mostLikely.length === 0) {
-    return { winners: [], text: 'No votes cast yet!' };
+    return { winners: [], title: "That's a wrap!", text: 'No votes cast yet!' };
   }
   const topWord = maxVotes === 1 ? '1 vote' : `${maxVotes} votes`;
   const minWord = minVotes === 1 ? '1 vote' : `${minVotes} votes`;
-  const mysteryText = mystery.length > 0 ? ` · Mystery: fewest (${minWord})` : '';
+  const mysteryText = mystery.length > 0 ? ` · Least suspected: ${seatTokens(mystery)} (${minWord})` : '';
   return {
     winners: mostLikely,
-    text: `Most likely to everything (${topWord})${mysteryText}`,
+    title: 'The votes are in!',
+    text: `Most likely to everything: ${seatTokens(mostLikely)} (${topWord})${mysteryText}`,
   };
 }
 
@@ -657,4 +668,5 @@ export const engine: GameEngine<MLState, MLAction, MLPub, MLPriv, MLSettings> = 
   parseView,
   summary,
   leave,
+  skip,
 };

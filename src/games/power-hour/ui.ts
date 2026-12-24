@@ -260,7 +260,7 @@ export function createUI(ctx: UICtx<PHAction, PHSettings>): GameUI<PHPub, PHPriv
           ? bigButton('▶ Resume', () => ctx.act({ t: 'resume' }, anyLocal()), { variant: 'primary', disabled: !canPause })
           : bigButton('⏸ Pause', () => ctx.act({ t: 'pause' }, anyLocal()), { disabled: !canPause }),
         pub.twist && isHost ? bigButton('Skip twist', () => ctx.act({ t: 'skip' }, hostSeat(pub)), { variant: 'ghost' }) : null,
-        isHost ? bigButton('End', () => ctx.act({ t: 'end' }, hostSeat(pub)), { variant: 'danger' }) : null,
+        ctx.requestEnd ? bigButton('End', ctx.requestEnd, { variant: 'danger' }) : null,
       ),
     );
   }

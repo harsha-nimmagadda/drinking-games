@@ -283,7 +283,7 @@ export function renderNightScreen(mount: HTMLElement, opts: NightScreenOpts): vo
             h(
               'span',
               { class: 'dk-tally-stats' },
-              h('span', { class: 'dk-tally-units', text: `${row.units} u` }),
+              h('span', { class: 'dk-tally-units', text: `${row.units} 🍺` }),
               row.shots > 0 ? h('span', { class: 'dk-tally-shots', text: `${row.shots} 🥃` }) : null,
             ),
           ),

@@ -124,6 +124,15 @@ export class MatchRunner<S = unknown> {
     return 'stays';
   }
 
+  /** Host only: move the game on without an idle `seat`. False if the game is not waiting for them. */
+  skip(seat: Seat): boolean {
+    if (this.stopped || !this.players[seat]) return false;
+    const next = this.game.engine.skip?.(this.state, seat, this.now()) ?? null;
+    if (next === null) return false;
+    this.set(next);
+    return true;
+  }
+
   /** A human seat became a bot, or a bot seat changed level. No-op for games without bots. */
   setBot(seat: Seat, level: BotLevel): void {
     const p = this.players[seat];

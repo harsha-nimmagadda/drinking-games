@@ -671,7 +671,7 @@ export function computeAwards(p: Pick<NHPub, 'n' | 'guilty' | 'onlyYou'>): NHAwa
 function outcome(p: NHPub): Outcome {
   const awards = computeAwards(p);
   if (!awards.guiltiest) {
-    return { winners: [], text: `All saints! Nobody confessed in ${p.roundsCompleted} rounds.` };
+    return { winners: [], title: "That's a wrap!", text: `All saints! Nobody confessed in ${p.roundsCompleted} rounds.` };
   }
   const joinNames = (seats: Seat[]) => seats.map((s) => p.names[s] ?? `Player ${s + 1}`).join(' & ');
   const denom = Math.max(1, p.roundsCompleted);
@@ -684,8 +684,24 @@ function outcome(p: NHPub): Outcome {
   }
   return {
     winners: awards.guiltiest.seats,
+    title: 'The verdict is in!',
     text: parts.join(' · '),
   };
+}
+
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: NHState, seat: Seat, now: number): NHState | null {
+  if (s.phase === 'over' || s.gone[seat]) return null;
+  if (s.phase === 'answer' && s.mode === 'online') {
+    if (s.answers[seat] !== null) return null;
+    const answers = s.answers.slice();
+    answers[seat] = false;
+    return liveSeats(s).every((i) => answers[i] !== null) ? enterReveal(s, answers) : { ...s, answers };
+  }
+  if (seat !== s.reader) return null;
+  if (s.phase === 'reveal') return apply(s, seat, { t: 'next', water: s.drinkers.map((d) => d.seat) }, now);
+  const reader = nextLiveSeat(s.n, seat, s.gone);
+  return reader === null || reader === seat ? null : { ...s, reader };
 }
 
 export function summary(p: NHPub): ViewSummary {
@@ -719,4 +735,5 @@ export const engine: GameEngine<NHState, NHAction, NHPub, NHPriv, NHSettings> = 
   parseView,
   summary,
   leave,
+  skip,
 };

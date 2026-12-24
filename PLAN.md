@@ -23,6 +23,20 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
 - **Step 1, review and directions: approved by the user on 2026-12-24.** `docs/art-direction.html` holds one
   direction per game, the shell fixes, the bugs found per game and the polishing order. Also approved: nobody "wins"
   for drinking most; Power Hour is 1 sip a round with a water round every 10; npm fonts and CC0 assets are allowed.
+- **Step 2, shared shell fixes: done (2026-12-24).** What games can use now (types in `src/games/types.ts`):
+  - `html[data-game="<id>"]` is set on a game's page, lobby and match (`src/shell/theme.ts`): scope each `theme.css` under it.
+  - `renderHero()` and `renderResults(ctx)` on the GameDef; `SampleBank` (`src/audio/samples.ts`) for sound files.
+  - Each game is its own chunk. `meta.ts` (name, rules, icon) is loaded with the home screen, `index.ts` on demand.
+  - Outcomes: `title`, plus `{seat:N}` tokens in title and text (`src/games/outcome.ts`). Leave `winners` empty when the
+    result is only "drank most".
+  - `ctx.requestEnd` is set only on one phone or for the online host: show End only then. The host drops a guest's `end`.
+  - `engine.skip` lets the online host move on from an idle player after 25 s.
+    Power Hour has none: it runs on its timer.
+  - `summary.quiet` (no "Your turn!" banner), `lingerMs` (hold the view before the curtain), `counts` (shots, finishes and
+    waters for the tally; every game still has to supply them during its own polish).
+  - Landscape phones: board left, prompt and buttons right. Large pieces (cards, wheel, dice, timer ring) still need
+    their own landscape sizes in each game's polish.
+- **Next: Drink or Dare** (ask first).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.
@@ -38,7 +52,7 @@ All names, rule wording and content are original (genre games, never branded nam
 | `never-have-i` | Never Have I Ever | Prompt; everyone who has done it drinks; "guiltiest" tally | 2-16 | 20 |
 | `most-likely` | Most Likely To | Secret vote on who's most likely to...; most votes drinks | 3-16 | 30 |
 | `ring-of-rules` | Ring of Rules | Draw from a virtual deck around the circle; every rank is a rule; last king = finish the cup | 2-16 | 40 |
-| `bus-ride` | Bus Ride | Four guessing rounds, then a pyramid where you hand out drinks; most cards left rides the bus | 2-10 | 50 |
+| `bus-ride` | Bus Ride | Four guessing rounds, then a pyramid where you hand out drinks; whoever drank the most rides the bus | 2-10 | 50 |
 | `spin-sip` | Spin & Sip | Spin a wheel / a bottle / shot-glass roulette that decides who drinks what | 2-16 | 60 |
 | `sip-dice` | Sip Dice | Roll two dice; combos give / hand out drinks; a "Boss" role passes around | 2-16 | 70 |
 | `power-hour` | Power Hour | A sip every minute for an hour (or 30 / 100) with chimes and twist cards | 2-16 | 80 |
@@ -114,10 +128,10 @@ minors, non-consent, real people, or anything illegal. Dirty level stays consens
 
 ```
 src/games/types.ts        THE GAME CONTRACT (read first). GameDef = engine + split views + settings + UI.
-src/games/registry.ts     auto-discovers src/games/<id>/index.ts (never edit it to add a game).
+src/games/registry.ts     auto-discovers src/games/<id>/meta.ts and loads index.ts on demand (never edit it to add a game).
 src/games/rng.ts          seeded RNG + shuffle (keep rng state in your game state).
 src/games/util.ts         validation helpers + cleanText / normalizeWord / sameWord for free text.
-src/games/<id>/           one folder per game: index.ts (GameDef), engine.ts, ui.ts, prompts.ts (content).
+src/games/<id>/           one folder per game: meta.ts (name, rules, icon), index.ts (GameDef), engine.ts, ui.ts, prompts.ts (content).
 src/games/drink-or-dare/  REFERENCE GAME: copy it.
 src/drink/                DRINK KIT (above).
 src/party/                party kit: PartyScreen, promptCard, VoteGrid, TextEntry, Countdown, avatar, confetti...

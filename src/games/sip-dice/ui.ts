@@ -324,7 +324,7 @@ export function createUI(ctx: UICtx<SipAction, SipSettings>): GameUI<SipPub, Sip
       const top = Math.max(...pub.drinks);
       const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
       scr.setHeader('Game over', 'Finished');
-      scr.setPrompt(promptCard('Sip Dice', top > 0 ? `Most wasted: ${leaders.join(' & ')} (${top === 1 ? '1 sip' : `${top} sips`})` : 'Everyone stayed sober!', { sub: `${pub.turnCount} turns played`, tone: 'good' }));
+      scr.setPrompt(promptCard('Sip Dice', top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${top === 1 ? '1 sip' : `${top} sips`})` : 'Everyone stayed sober!', { sub: `${pub.turnCount} turns played`, tone: 'good' }));
       scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
       scr.setFooter();
       return;
@@ -446,8 +446,8 @@ export function createUI(ctx: UICtx<SipAction, SipSettings>): GameUI<SipPub, Sip
       body.push(h('div', { class: 'sd-rules' }, h('h4', { text: `Rules in force (${pub.rules.length})` }), h('ul', null, ...pub.rules.map((r) => h('li', { text: r })))));
     }
     body.push(board(pub));
-    if (pub.rounds === 'endless' && ctx.localSeats.length > 0) {
-      footer.push(bigButton('End game', () => ctx.act({ t: 'end' }, ctx.localSeats[0]), { variant: 'ghost' }));
+    if (pub.rounds === 'endless' && ctx.requestEnd) {
+      footer.push(bigButton('End game', ctx.requestEnd, { variant: 'ghost' }));
     }
     scr.setBody(...body);
     scr.setFooter(...footer);

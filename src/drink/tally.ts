@@ -119,26 +119,34 @@ export function leaderboard(store: TallyStorage = defaultStorage): TallyRow[] {
     .sort((a, b) => b.units - a.units || b.shots - a.shots || b.finishes - a.finishes || a.name.localeCompare(b.name));
 }
 
+type CountKey = 'shots' | 'finishes' | 'waters';
+const COUNT_KEYS: readonly CountKey[] = ['shots', 'finishes', 'waters'];
+
 /**
- * Tracks `ViewSummary.drinks` cumulative per-seat values and records positive deltas
+ * Tracks `ViewSummary.drinks` and `counts`: cumulative per-seat values and records positive deltas
  * into the night tally under each player's name. Never records negatives or duplicates.
  */
 export class TallyTracker {
   private last: number[];
+  private lastCounts: Record<CountKey, number[]>;
 
   constructor(
     private readonly names: readonly string[],
     private readonly store: TallyStorage = defaultStorage,
   ) {
-    this.last = Array<number>(names.length).fill(0);
+    const zero = () => Array<number>(names.length).fill(0);
+    this.last = zero();
+    this.lastCounts = { shots: zero(), finishes: zero(), waters: zero() };
   }
 
   /** Reset baseline to 0 (e.g. when a new match starts on the same screen). */
   reset(): void {
     this.last.fill(0);
+    for (const k of COUNT_KEYS) this.lastCounts[k].fill(0);
   }
 
-  update(drinks: readonly number[] | undefined): void {
+  update(drinks: readonly number[] | undefined, counts?: Partial<Record<CountKey, readonly number[]>>): void {
+    if (counts) this.updateCounts(counts);
     if (!drinks) return;
     for (let i = 0; i < this.names.length; i++) {
       const val = drinks[i];
@@ -150,5 +158,21 @@ export class TallyTracker {
         recordUnits(this.names[i]!, delta, this.store);
       }
     }
+  }
+
+  private updateCounts(counts: Partial<Record<CountKey, readonly number[]>>): void {
+    let data: TallyData | null = null;
+    for (const k of COUNT_KEYS) {
+      for (let i = 0; i < this.names.length; i++) {
+        const val = counts[k]?.[i];
+        const prev = this.lastCounts[k][i] ?? 0;
+        if (typeof val !== 'number' || !Number.isFinite(val) || val <= prev) continue;
+        this.lastCounts[k][i] = val;
+        data ??= loadTally(this.store);
+        const p = ensurePerson(data, this.names[i]!);
+        if (p) p[k] += Math.round(val - prev);
+      }
+    }
+    if (data) saveTally(data, this.store);
   }
 }

@@ -182,7 +182,7 @@ export function createUI(ctx: UICtx<DoDAction, DoDSettings>): GameUI<DoDPub, DoD
       const top = Math.max(...pub.drinks);
       const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
       const unitWord = top === 1 ? '1 sip' : `${top} sips`;
-      const overText = top > 0 ? `Most wasted: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
+      const overText = top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
       scr.setHeader('Game over', 'Finished');
       scr.setPrompt(promptCard('Drink or Dare', overText, { sub: `${pub.turnCount} turns played`, tone: 'good' }));
       scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
@@ -274,7 +274,7 @@ export function createUI(ctx: UICtx<DoDAction, DoDSettings>): GameUI<DoDPub, DoD
         levelBar(pub, allowNudge),
         note(isMyTurn ? `${actorName}, pick Truth, Dare, or Surprise me.` : `Waiting for ${actorName} to pick…`, { pulse: !isMyTurn }),
       );
-      const endBtn = pub.rounds === 'endless' ? bigButton('End game', () => actAs({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' }) : null;
+      const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
       if (isMyTurn) {
         scr.setFooter(
           buttonRow(
@@ -353,7 +353,7 @@ export function createUI(ctx: UICtx<DoDAction, DoDSettings>): GameUI<DoDPub, DoD
             sub: drinkText(active.drink),
           }),
         ),
-        bigButton('💧 Water instead (0 units)', () => (ctx.sound('click'), actAs({ t: 'refuse', water: true }, pub.actor)), {
+        bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: true }, pub.actor)), {
           variant: 'ghost',
         }),
       );

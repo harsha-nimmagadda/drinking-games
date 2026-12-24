@@ -1,6 +1,6 @@
 /**
  * GAME CONTRACT for Bottoms Up. Every game lives in src/games/<id>/ and default-exports a GameDef from
- * src/games/<id>/index.ts. The registry (src/games/registry.ts) discovers games automatically: adding a game never
+ * src/games/<id>/index.ts, with its name, rules and icon in meta.ts. The registry (src/games/registry.ts) discovers games automatically: adding a game never
  * touches shared files. src/games/drink-or-dare/ is the reference implementation: copy it.
  *
  * Model: host-authoritative, 2-16 players (one phone on the table or everyone's phone online).
@@ -44,9 +44,11 @@ export interface PartyView<P, Q> {
 }
 
 export interface Outcome {
-  /** Winning seats (several = shared win, e.g. a whole team). Empty = draw / nobody. */
+  /** Winning seats (several = shared win). Empty = nobody wins. Never list someone just for drinking the most. */
   winners: Seat[];
-  /** One line shown under the result title, e.g. "The spy was Mia: the town wins". */
+  /** Results headline, replacing the automatic "X wins!". May contain `{seat:N}` tokens (src/games/outcome.ts). */
+  title?: string;
+  /** One line shown under the title. May contain `{seat:N}` tokens; the shell fills in the names. */
   text?: string;
 }
 
@@ -61,6 +63,15 @@ export interface ViewSummary {
   scores?: (number | string)[];
   /** Per-seat cumulative drink units this match (after pace scaling; water = 0). Fed into the night tally. */
   drinks?: number[];
+  /** Optional per-seat cumulative counts behind `drinks`, for the night tally's extra columns. */
+  counts?: { shots?: number[]; finishes?: number[]; waters?: number[] };
+  /** True when acting is only housekeeping (e.g. "Next round"): no "Your turn!" banner. */
+  quiet?: boolean;
+  /**
+   * PASS & PLAY: when the phone passes from one private view to the next person, keep the current player's own view
+   * (input off) this long first, so they see what they did before the curtain comes up.
+   */
+  lingerMs?: number;
   /** Per-seat team index (0..5, see src/party/colors.ts) to tint the player strip. Omit if no teams. */
   teams?: number[];
   /** Short status line, e.g. "Round 2 of 5 · discuss!". */
@@ -111,6 +122,11 @@ export interface GameEngine<S, A, P, Q, St> {
    */
   leave?(s: S, seat: Seat, now: number): S | null;
   /**
+   * Optional: the online host skips `seat`, who is connected but idle. Move the game on without them this once
+   * (nobody drinks for it); null if the game is not waiting for that seat.
+   */
+  skip?(s: S, seat: Seat, now: number): S | null;
+  /**
    * Optional (most party games have none): bot move for `seat` (only called when seat is in summary.toAct).
    * May use `rng` freely. Return null to wait. Without `bot` the shell hides "vs computer" and bot slots.
    */
@@ -135,6 +151,11 @@ export interface UICtx<A, St> {
    * must name the seat (e.g. "who is voting?"); it must be one of localSeats. The engine has the final word.
    */
   act(a: A, seat?: Seat): void;
+  /**
+   * Only set where this device may end the match early (one phone, or the online host). Asks for confirmation, then
+   * submits `{ t: 'end' }`. Show an End button only when it is set.
+   */
+  requestEnd?: () => void;
   /** Play a shared sound (see src/shell/sfx.ts). */
   sound(name: import('../shell/sfx').SfxName): void;
 }
@@ -160,7 +181,8 @@ export interface SettingsDef<St> {
   summary(s: St): string;
 }
 
-export interface GameDef<S = any, A = any, P = any, Q = any, St = any> {
+/** The light part of a game (its meta.ts): enough for the home shelf and the lobby's game picker. */
+export interface GameMeta {
   /** Folder name, lowercase-kebab. */
   id: string;
   name: string;
@@ -179,7 +201,28 @@ export interface GameDef<S = any, A = any, P = any, Q = any, St = any> {
   order: number;
   /** Inline SVG markup (viewBox 0 0 100 100) for the home card: bright fills, dark (#1b1035) outlines. */
   icon: string;
+}
+
+export interface ResultsCtx<P = any> {
+  /** The final public view. */
+  pub: P;
+  outcome: Outcome;
+  players: PlayerInfo[];
+  localSeats: Seat[];
+  mode: PlayMode;
+  drinks?: number[];
+}
+
+/** The full game (its index.ts), loaded on demand by src/games/registry.ts. */
+export interface GameDef<S = any, A = any, P = any, Q = any, St = any> extends GameMeta {
   settings: SettingsDef<St>;
   engine: GameEngine<S, A, P, Q, St>;
   createUI(ctx: UICtx<A, St>): GameUI<P, Q>;
+  /**
+   * Optional title art for the game page, replacing the small icon. Theme: import the game's own theme.css from its
+   * index.ts and scope every rule under html[data-game="<id>"] (see src/shell/theme.ts).
+   */
+  renderHero?(): HTMLElement;
+  /** Optional results panel, replacing the shared scoreboard in the results dialog. */
+  renderResults?(ctx: ResultsCtx<P>): HTMLElement;
 }

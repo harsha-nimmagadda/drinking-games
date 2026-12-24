@@ -1,3 +1,4 @@
+import { thirstiest } from '../outcome';
 import { eligible, pickPrompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, LEVELS, parseRules, type Level, type NightRules } from '../../drink/night';
@@ -919,6 +920,18 @@ const MODE_LABELS: Record<SpinMode, string> = {
   roulette: 'Roulette',
 };
 
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: SpinState, seat: Seat, _now: number): SpinState | null {
+  if (s.phase === 'over') return null;
+  if (seat !== (s.settings.mode === 'bottle' && s.phase === 'resolve' ? s.target : s.actor)) return null;
+  if (s.settings.mode === 'roulette' && s.phase === 'resolve') {
+    const rng = makeRng(s.rng);
+    const ring = resetRouletteRing(rng);
+    return advanceTurn({ ...s, rng: rng.state(), glasses: ring.glasses, loadedIndex: ring.loadedIndex, loadedGlass: null });
+  }
+  return advanceTurn(s);
+}
+
 export function summary(p: SpinPub): ViewSummary {
   const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
@@ -938,16 +951,7 @@ export function summary(p: SpinPub): ViewSummary {
 }
 
 function outcome(p: SpinPub): Outcome {
-  const top = Math.max(...p.drinks);
-  if (top <= 0) {
-    return { winners: [], text: 'Everyone stayed sober!' };
-  }
-  const winners = p.drinks.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  const unitWord = top === 1 ? '1 sip' : `${top} sips`;
-  return {
-    winners,
-    text: `Most wasted: ${winners.length === 1 ? 'top drinker' : `${winners.length}-way tie`} (${unitWord})`,
-  };
+  return thirstiest(p.drinks);
 }
 
 export const engine: GameEngine<SpinState, SpinAction, SpinPub, SpinPriv, SpinSettings> = {
@@ -959,4 +963,5 @@ export const engine: GameEngine<SpinState, SpinAction, SpinPub, SpinPriv, SpinSe
   parseView,
   summary,
   leave,
+  skip,
 };

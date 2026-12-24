@@ -5,15 +5,21 @@
  * It talks to a MatchSource: a local MatchRunner (pass & play / vs computer / host) or a guest's stream of views.
  */
 import { TallyTracker } from '../drink/tally';
+import { withNames } from '../games/outcome';
 import type { GameDef, GameUI, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../games/types';
 import { avatar } from '../party/avatar';
 import { burstConfetti } from '../party/confetti';
 import { seatColor, teamColor } from '../party/colors';
 import { WakeLock } from '../party/wakelock';
 import type { ChatPanel } from '../ui/chat';
-import { openModal, type ModalHandle } from '../ui/dialog';
+import { confirmDialog, openModal, type ModalHandle } from '../ui/dialog';
 import { h } from '../ui/dom';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
+
+/** Online: how long the game may wait for someone before the host is offered to skip them. */
+const IDLE_MS = 25_000;
+const TURN_BANNER_MS = 1500;
 
 export interface MatchSource {
   /** `{ pub, priv }` from `seat`'s perspective (null = public only). Guests only ever have their own seat's priv. */
@@ -46,12 +52,18 @@ export interface MatchScreenOpts {
   onBack: () => void;
   resultButtons: () => ResultButton[];
   resultNote?: string;
+  /** This device may end the match early (one phone, or the online host). */
+  canEnd?: boolean;
+  /** Online host only: move on without an idle seat. */
+  onSkip?: (seat: Seat) => void;
 }
 
 export class MatchScreen {
   readonly el: HTMLElement;
   private ui: GameUI<unknown, unknown>;
   private stage: HTMLElement;
+  private stageWrap: HTMLElement;
+  private idleEl: HTMLElement;
   private curtain: HTMLElement;
   private statusEl: HTMLElement;
   private stripEl: HTMLElement;
@@ -63,6 +75,16 @@ export class MatchScreen {
   private resultsTimer: ReturnType<typeof setTimeout> | null = null;
   private wasOver = false;
   private lastToAct: string | null = null;
+  private prevTurn = false;
+  private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private lingerTimer: ReturnType<typeof setTimeout> | null = null;
+  private lingerDone = false;
+  private baseTitle = document.title;
+  private titleAlert = false;
+  private onVisibility = () => {
+    if (!document.hidden) this.clearTitleAlert();
+  };
   private stripSig = '';
   private destroyed = false;
   private tally: TallyTracker;
@@ -101,16 +123,20 @@ export class MatchScreen {
     }
     this.stage = h('div', { class: 'stage' });
     this.curtain = h('div', { class: 'curtain', attrs: { hidden: '' } });
+    this.stageWrap = h('div', { class: 'stage-wrap' }, this.stage, this.curtain);
+    this.idleEl = h('div', { class: 'idle-bar', attrs: { hidden: '', role: 'status' } });
     this.el = h(
       'div',
       { class: `screen match game-${game.id}` },
       h('header', { class: 'mbar' }, back, h('div', { class: 'mbar-title' }, h('h2', { text: game.name }), this.statusEl), h('div', { class: 'mbar-btns' }, chatBtn, mute, help)),
       opts.banner ? h('div', { class: 'banner', text: opts.banner }) : null,
       this.stripEl,
-      h('div', { class: 'stage-wrap' }, this.stage, this.curtain),
+      this.idleEl,
+      this.stageWrap,
       opts.chat ? opts.chat.el : null,
     );
     opts.root.replaceChildren(this.el);
+    setActiveGame(game.id);
     this.ui = game.createUI({
       mount: this.stage,
       players: opts.players,
@@ -118,11 +144,13 @@ export class MatchScreen {
       localSeats: opts.localSeats,
       mode: opts.mode,
       act: (a, seat) => this.act(a, seat),
+      requestEnd: opts.canEnd ? () => void this.confirmEnd() : undefined,
       sound: (n) => sfx.play(n),
     });
     this.tally = new TallyTracker(opts.players.map((p) => p.name));
     opts.source.onChange = () => this.refresh();
     window.addEventListener('keydown', this.keyHandler);
+    document.addEventListener('visibilitychange', this.onVisibility);
     void this.wake.acquire();
     sfx.play('start');
     this.refresh();
@@ -137,6 +165,11 @@ export class MatchScreen {
     const s = seat ?? this.viewer;
     if (s === null || !this.opts.localSeats.includes(s)) return;
     this.opts.source.submit(s, a);
+  }
+
+  private async confirmEnd(): Promise<void> {
+    const yes = await confirmDialog({ title: 'End the game now?', text: 'You will see the results so far.', ok: 'End game', cancel: 'Keep playing', danger: true });
+    if (yes) this.act({ t: 'end' }, this.opts.localSeats[0]);
   }
 
   /** Re-render after a state change (or after the curtain is lifted). */
@@ -154,7 +187,8 @@ export class MatchScreen {
       this.revealedFor = null;
       this.tally.reset();
     }
-    this.tally.update(sum.drinks);
+    this.tally.update(sum.drinks, sum.counts);
+    if (this.lingering(sum, over)) return;
 
     // Whose eyes are on the device.
     let viewer: Seat | null;
@@ -185,11 +219,93 @@ export class MatchScreen {
     this.statusEl.textContent = sum.status ?? (over ? 'Game over' : '');
     const toActKey = sum.toAct.join(',');
     const mine = viewer !== null && sum.toAct.includes(viewer);
-    if (!over && this.lastToAct !== null && toActKey !== this.lastToAct && mine && !this.passMode) sfx.play('turn');
+    // The banner is for the one player everybody waits for; when the whole table acts, a soft sound is enough.
+    const myTurn = !over && !this.passMode && mine && sum.toAct.length === 1 && !sum.quiet;
+    if (myTurn && !this.prevTurn) this.announceTurn(viewer!);
+    else if (!over && this.lastToAct !== null && toActKey !== this.lastToAct && mine && !this.passMode && !this.prevTurn) sfx.play('turn');
+    if (!myTurn) this.clearTurn();
+    this.prevTurn = myTurn;
+    this.statusEl.classList.toggle('my-turn', myTurn);
     this.lastToAct = toActKey;
+    this.watchIdle(sum, over);
 
     if (over && !this.wasOver) this.finish(sum);
     this.wasOver = over;
+  }
+
+  /**
+   * One phone with private views: keep the player who just acted on their own view for a moment (input off) before the
+   * curtain for the next person comes up. Returns true while it is holding.
+   */
+  private lingering(sum: ViewSummary, over: boolean): boolean {
+    const cur = this.viewer;
+    const next = sum.passTo ?? null;
+    const handover = this.passMode && !over && !!this.opts.game.hiddenInfo && cur !== null && next !== null && next !== cur && this.revealedFor === cur;
+    if (!handover) {
+      if (this.lingerTimer) clearTimeout(this.lingerTimer);
+      this.lingerTimer = null;
+      return false;
+    }
+    if (this.lingerDone || !sum.lingerMs) return false;
+    this.lingerTimer ??= setTimeout(() => {
+      this.lingerTimer = null;
+      this.lingerDone = true;
+      this.refresh();
+      this.lingerDone = false;
+    }, sum.lingerMs);
+    this.ui.update(this.opts.source.view(cur), cur, false);
+    this.renderStrip(sum, cur);
+    return true;
+  }
+
+  /** "Your turn!" banner, sound, vibration, and a tab-title alert when the page is in the background. */
+  private announceTurn(seat: Seat): void {
+    this.clearTurn();
+    const banner = h('div', { class: 'turn-banner', text: 'Your turn!', attrs: { 'aria-hidden': 'true' } });
+    banner.style.setProperty('--ink', seatColor(seat));
+    this.stageWrap.append(banner);
+    this.bannerTimer = setTimeout(() => banner.remove(), TURN_BANNER_MS);
+    sfx.play('turn');
+    try {
+      navigator.vibrate?.([70, 50, 70]);
+    } catch {
+      /* not supported */
+    }
+    if (document.hidden) {
+      this.titleAlert = true;
+      document.title = '● Your turn · ' + this.baseTitle;
+    }
+  }
+
+  /** The turn is over: never leave the banner covering the next player's turn. */
+  private clearTurn(): void {
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = null;
+    this.stageWrap.querySelector('.turn-banner')?.remove();
+    this.clearTitleAlert();
+  }
+
+  private clearTitleAlert(): void {
+    if (!this.titleAlert) return;
+    this.titleAlert = false;
+    document.title = this.baseTitle;
+  }
+
+  /** Online host: if the game only waits for other people and nothing happens for a while, offer to skip them. */
+  private watchIdle(sum: ViewSummary, over: boolean): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    this.idleEl.hidden = true;
+    const { onSkip, game, localSeats, players } = this.opts;
+    if (over || !onSkip || !game.engine.skip || sum.toAct.length === 0 || sum.toAct.some((s) => localSeats.includes(s))) return;
+    const waiting = sum.toAct.slice(0, 3);
+    this.idleTimer = setTimeout(() => {
+      this.idleEl.replaceChildren(
+        h('span', { text: 'Still waiting…' }),
+        ...waiting.map((s) => h('button', { class: 'btn tiny', text: `Skip ${players[s]?.name ?? 'player'}`, attrs: { type: 'button' }, on: { click: () => onSkip(s) } })),
+      );
+      this.idleEl.hidden = false;
+    }, IDLE_MS);
   }
 
   private showCurtain(seat: Seat): void {
@@ -240,14 +356,20 @@ export class MatchScreen {
         return chip;
       }),
     );
+    // The strip is one scrolling line: keep whoever is up in sight.
+    if (sum.toAct.length === 1 && this.stripEl.scrollWidth > this.stripEl.clientWidth) {
+      const chip = this.stripEl.children[sum.toAct[0]!] as HTMLElement | undefined;
+      if (chip) this.stripEl.scrollLeft = chip.offsetLeft - (this.stripEl.clientWidth - chip.offsetWidth) / 2;
+    }
   }
 
   private finish(sum: ViewSummary): void {
     const outcome = sum.outcome!;
     const { localSeats } = this.opts;
     const iWon = outcome.winners.some((s) => localSeats.includes(s));
-    const shared = this.passMode;
-    sfx.play(outcome.winners.length === 0 ? 'turn' : iWon || shared ? 'win' : 'lose');
+    // Games without a winner still end on a high note for everybody.
+    const shared = this.passMode || (outcome.winners.length === 0 && !!outcome.title);
+    sfx.play(iWon || shared ? 'win' : outcome.winners.length === 0 ? 'turn' : 'lose');
     if (iWon || shared) burstConfetti(this.el);
     this.resultsTimer = setTimeout(() => this.showResults(outcome, sum.scores, sum.drinks), 1400);
   }
@@ -256,20 +378,21 @@ export class MatchScreen {
     if (this.destroyed) return;
     const { players, localSeats } = this.opts;
     let title: string;
-    if (outcome.winners.length === 0) title = 'Nobody wins this time';
+    if (outcome.title) title = withNames(outcome.title, players);
+    else if (outcome.winners.length === 0) title = 'Nobody wins this time';
     else if (outcome.winners.length > 3) title = localSeats.length === 1 && outcome.winners.includes(localSeats[0]!) ? 'Your side wins!' : `${outcome.winners.length} winners!`;
     else if (outcome.winners.length > 1) title = `${outcome.winners.map((s) => players[s]?.name ?? '?').join(' & ')} win!`;
     else {
       const w = players[outcome.winners[0]!]!;
       title = localSeats.length === 1 && localSeats[0] === w.seat ? 'You win!' : `${w.name} wins!`;
     }
-    const board = scores || drinks ? scoreboard(players, scores, drinks, outcome.winners, localSeats) : null;
+    const board = this.customResults(outcome, drinks) ?? (scores || drinks ? scoreboard(players, scores, drinks, outcome.winners, localSeats) : null);
     const buttons = this.opts.resultButtons();
     this.results = openModal({
       title,
       variant: 'small results',
       dismissible: true,
-      body: [outcome.text ? h('p', { class: 'result-text', text: outcome.text }) : null, board, this.opts.resultNote ? h('p', { class: 'dim', text: this.opts.resultNote }) : null],
+      body: [outcome.text ? h('p', { class: 'result-text', text: withNames(outcome.text, players) }) : null, board, this.opts.resultNote ? h('p', { class: 'dim', text: this.opts.resultNote }) : null],
       footer: buttons.map((b) =>
         h('button', {
           class: `btn ${b.primary ? 'primary' : ''}`,
@@ -288,6 +411,17 @@ export class MatchScreen {
     });
   }
 
+  private customResults(outcome: Outcome, drinks?: number[]): HTMLElement | null {
+    const { game, players, localSeats, mode, source } = this.opts;
+    if (!game.renderResults) return null;
+    try {
+      return game.renderResults({ pub: source.view(null).pub, outcome, players, localSeats, mode, drinks });
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }
+
   showRules(): void {
     const g = this.opts.game;
     openModal({ title: `How to play ${g.name}`, body: [h('ul', { class: 'rules' }, ...g.rules.map((r) => h('li', { text: r })))], transient: true });
@@ -297,10 +431,14 @@ export class MatchScreen {
     if (this.destroyed) return;
     this.destroyed = true;
     if (this.resultsTimer) clearTimeout(this.resultsTimer);
+    if (this.lingerTimer) clearTimeout(this.lingerTimer);
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.clearTurn();
     this.results?.close();
     this.wake.release();
     this.opts.source.onChange = null;
     window.removeEventListener('keydown', this.keyHandler);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.opts.chat) this.opts.chat.onUnread = null;
     try {
       this.ui.destroy();
@@ -311,8 +449,10 @@ export class MatchScreen {
   }
 }
 
-/** Ranked list of players by score (or drinks this game when scores are absent). */
-function scoreboard(players: PlayerInfo[], scores: (number | string)[] | undefined, drinks: number[] | undefined, winners: Seat[], local: Seat[]): HTMLElement {
+/** Ranked list of players by score (or drinks this game when the score is just the drink count). */
+function scoreboard(players: PlayerInfo[], rawScores: (number | string)[] | undefined, drinks: number[] | undefined, winners: Seat[], local: Seat[]): HTMLElement {
+  const same = !!rawScores && !!drinks && rawScores.every((v, i) => v === drinks[i]);
+  const scores = same ? undefined : rawScores;
   const order = players.map((p) => p.seat);
   if (scores && scores.every((s) => typeof s === 'number')) order.sort((a, b) => (scores[b] as number) - (scores[a] as number) || a - b);
   else if (!scores && drinks) order.sort((a, b) => (drinks[b] ?? 0) - (drinks[a] ?? 0) || a - b);

@@ -238,8 +238,8 @@ export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv
     scr.setBody(...bodyNodes);
 
     const endBtn =
-      pub.rounds === 'endless' && ctx.localSeats.length > 0
-        ? bigButton('End game', () => ctx.act({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' })
+      pub.rounds === 'endless' && ctx.requestEnd
+        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
         : null;
 
     if (canVote && actingSeat !== null) {
@@ -409,8 +409,8 @@ export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv
     const nextLabel = isFinalRound ? 'Cheers! See final awards 🍻' : 'Cheers! Next round 🍻';
     const nextSeat = ctx.localSeats.find((s) => !pub.gone[s]) ?? anyLocalSeat();
     const endBtn =
-      pub.rounds === 'endless' && canAdvance
-        ? bigButton('End game', () => ctx.act({ t: 'end' }, nextSeat), { variant: 'ghost' })
+      pub.rounds === 'endless' && canAdvance && ctx.requestEnd
+        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
         : null;
 
     scr.setFooter(

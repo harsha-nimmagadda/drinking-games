@@ -1,3 +1,4 @@
+import { thirstiest } from '../outcome';
 import { eligible, pickPrompt, type Prompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, parseRules, type Level, type NightRules } from '../../drink/night';
@@ -646,6 +647,14 @@ export function leave(s: QFState, seat: Seat, now: number): QFState | null {
   return next;
 }
 
+/** The host skips an idle holder: the turn moves on, nobody drinks for it. */
+export function skip(s: QFState, seat: Seat, now: number): QFState | null {
+  if (seat !== s.holder) return null;
+  if (s.phase === 'bomb' || s.phase === 'buzz') return { ...s, holder: nextLive(s, seat) };
+  if (s.phase === 'clash') return { ...s, holder: nextLive(s, seat), turnStart: now, counter: s.counter + 1 };
+  return null;
+}
+
 export function summary(p: QFPub): ViewSummary {
   const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
@@ -657,13 +666,7 @@ export function summary(p: QFPub): ViewSummary {
 }
 
 function outcome(p: QFPub): Outcome {
-  const top = Math.max(...p.drinks);
-  if (top <= 0) return { winners: [], text: 'Everyone stayed sober!' };
-  const winners = p.drinks.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  return {
-    winners,
-    text: `Most wasted: ${winners.length === 1 ? 'top drinker' : `${winners.length}-way tie`} (${top === 1 ? '1 sip' : `${top} sips`})`,
-  };
+  return thirstiest(p.drinks);
 }
 
 
@@ -677,4 +680,5 @@ export const engine: GameEngine<QFState, QFAction, QFPub, QFPriv, QFSettings> = 
   parseView,
   summary,
   leave,
+  skip,
 };

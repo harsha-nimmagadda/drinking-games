@@ -1,3 +1,4 @@
+import { thirstiest } from '../outcome';
 import { newDeck, parseCard, type Card } from '../../drink/cards';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, parseRules, type NightRules } from '../../drink/night';
@@ -519,6 +520,13 @@ export function leave(s: RorState, seat: Seat, _now: number): RorState | null {
   return next;
 }
 
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: RorState, seat: Seat, _now: number): RorState | null {
+  if (s.phase === 'over' || seat !== s.actor) return null;
+  if (s.pending?.finish) return { ...s, phase: 'over', pending: null, card: null, rule: null, endReason: 'cup' };
+  return advance(s);
+}
+
 export function summary(p: RorPub): ViewSummary {
   const drinks = p.drinks.slice();
   if (p.phase === 'over') return { toAct: [], passTo: null, status: 'Game over', scores: drinks.slice(), drinks, outcome: outcome(p) };
@@ -527,10 +535,8 @@ export function summary(p: RorPub): ViewSummary {
 }
 
 function outcome(p: RorPub): Outcome {
-  const top = Math.max(0, ...p.drinks);
-  const winners = top > 0 ? p.drinks.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0) : [];
-  const head = p.endReason === 'cup' ? 'The fourth king drank the Cup!' : p.endReason === 'deck' ? 'The deck is done!' : 'Game over.';
-  return { winners, text: top > 0 ? `${head} Most wasted: ${top} drink units.` : head };
+  const title = p.endReason === 'cup' ? 'The Cup is empty!' : p.endReason === 'deck' ? 'The ring is done!' : undefined;
+  return thirstiest(p.drinks, title);
 }
 
 export const engine: GameEngine<RorState, RorAction, RorPub, RorPriv, RorSettings> = {
@@ -542,4 +548,5 @@ export const engine: GameEngine<RorState, RorAction, RorPub, RorPriv, RorSetting
   parseView,
   summary,
   leave,
+  skip,
 };

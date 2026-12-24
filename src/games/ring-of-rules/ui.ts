@@ -180,7 +180,7 @@ export function createUI(ctx: UICtx<RorAction, RorSettings>): GameUI<RorPub, Ror
       scr.setHeader('Game over', header);
       scr.setPrompt(
         promptCard('Ring of Rules', headline, {
-          sub: top > 0 ? `Most wasted: ${leaders.join(' & ')}  ·  ${pub.turns} cards drawn` : `${pub.turns} cards drawn`,
+          sub: top > 0 ? `Thirstiest: ${leaders.join(' & ')}  ·  ${pub.turns} cards drawn` : `${pub.turns} cards drawn`,
           tone: 'good',
         }),
       );
@@ -349,9 +349,9 @@ export function createUI(ctx: UICtx<RorAction, RorSettings>): GameUI<RorPub, Ror
       class: 'btn tiny',
       text: 'End game',
       attrs: { type: 'button' },
-      on: { click: () => act({ t: 'end' }, anyLocal()) },
+      on: { click: () => ctx.requestEnd?.() },
     });
-    body.push(h('div', { class: 'pk-row' }, endBtn));
+    if (ctx.requestEnd) body.push(h('div', { class: 'pk-row' }, endBtn));
     scr.setBody(...body);
     scr.setFooter(...footer);
   }

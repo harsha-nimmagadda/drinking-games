@@ -348,10 +348,12 @@ describe('power-hour full simulated hours (MatchRunner)', () => {
       expect(pub.sips[0]).toBe(60);
       if (n === 2) {
         expect(pub.sips[1]).toBeLessThan(15);
-        expect(sum.outcome!.winners).toEqual([0]);
+        expect(survivors(pub)).toEqual([0]);
       } else {
-        expect(sum.outcome!.winners.length).toBe(16);
+        expect(survivors(pub).length).toBe(16);
       }
+      expect(sum.outcome!.winners).toEqual([]);
+      expect(sum.outcome!.title).toBe('Power hour complete!');
       r.stop();
     });
   }

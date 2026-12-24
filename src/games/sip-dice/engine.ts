@@ -1,3 +1,4 @@
+import { thirstiest } from '../outcome';
 import { eligible, pickPrompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, parseRules, type NightRules } from '../../drink/night';
@@ -709,6 +710,14 @@ export function leave(s: SipState, seat: Seat, _now: number): SipState | null {
   return next;
 }
 
+/** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
+export function skip(s: SipState, seat: Seat, _now: number): SipState | null {
+  if (s.phase === 'over' || seat !== s.actor) return null;
+  if (s.phase === 'boss') return { ...s, actor: nextLive(s, seat) };
+  if (s.last && s.last.kind === 'boss' && s.phase === 'result') return bossHunt(s, nextLive(s, seat), nextLive(s, seat));
+  return advanceTurn({ ...s, pending: null });
+}
+
 export function summary(p: SipPub): ViewSummary {
   const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
@@ -718,10 +727,7 @@ export function summary(p: SipPub): ViewSummary {
 }
 
 function outcome(p: SipPub): Outcome {
-  const top = Math.max(...p.drinks);
-  if (top <= 0) return { winners: [], text: 'Everyone stayed sober!' };
-  const winners = p.drinks.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  return { winners, text: `Most wasted: ${winners.length === 1 ? 'top drinker' : `${winners.length}-way tie`} (${top === 1 ? '1 sip' : `${top} sips`})` };
+  return thirstiest(p.drinks);
 }
 
 export const engine: GameEngine<SipState, SipAction, SipPub, SipPriv, SipSettings> = {
@@ -733,4 +739,5 @@ export const engine: GameEngine<SipState, SipAction, SipPub, SipPriv, SipSetting
   parseView,
   summary,
   leave,
+  skip,
 };

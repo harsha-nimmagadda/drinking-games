@@ -329,8 +329,8 @@ export function createUI(ctx: UICtx<NHAction, NHSettings>): GameUI<NHPub, NHPriv
     const isReader = ctx.localSeats.includes(pub.reader);
     const allowNudge = ctx.localSeats.length > 0;
     const endBtn =
-      pub.rounds === 'endless' && allowNudge
-        ? bigButton('End game', () => ctx.act({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' })
+      pub.rounds === 'endless' && ctx.requestEnd
+        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
         : null;
 
     if (pub.phase === 'over') {

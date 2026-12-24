@@ -162,7 +162,7 @@ export function createUI(ctx: UICtx<QFAction, QFSettings>): GameUI<QFPub, QFPriv
       const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
       scr.setHeader('Game over', 'Finished');
       scr.setPrompt(
-        promptCard('Quick Fire', top > 0 ? `Most wasted: ${leaders.join(' & ')}` : 'Everyone stayed sober!', {
+        promptCard('Quick Fire', top > 0 ? `Thirstiest: ${leaders.join(' & ')}` : 'Everyone stayed sober!', {
           sub: `${pub.round} rounds played`,
           tone: 'good',
         }),

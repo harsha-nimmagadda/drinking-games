@@ -411,7 +411,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
   function renderWheel(pub: SpinPub, roundText: string, allowNudge: boolean): void {
     const actorName = nameOf(pub.actor);
     const isActor = ctx.localSeats.includes(pub.actor);
-    const endBtn = pub.rounds === 'endless' ? bigButton('End game', () => actAs({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' }) : null;
+    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
 
     if (pub.phase === 'ready') {
       spinning = false;
@@ -519,7 +519,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
               sub: pub.cardDrink ? drinkText(pub.cardDrink) : undefined,
             }),
           ),
-          bigButton('💧 Water instead (0 units)', () => (ctx.sound('click'), actAs({ t: 'refuse', water: [pub.actor] }, pub.actor)), {
+          bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: [pub.actor] }, pub.actor)), {
             variant: 'ghost',
           }),
           endBtn,
@@ -563,7 +563,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
   function renderBottle(pub: SpinPub, roundText: string, allowNudge: boolean): void {
     const actorName = nameOf(pub.actor);
     const isActor = ctx.localSeats.includes(pub.actor);
-    const endBtn = pub.rounds === 'endless' ? bigButton('End game', () => actAs({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' }) : null;
+    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
 
     if (pub.phase === 'ready') {
       spinning = false;
@@ -669,7 +669,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
             sub: pub.cardDrink ? drinkText(pub.cardDrink) : undefined,
           }),
         ),
-        bigButton('💧 Water instead (0 units)', () => (ctx.sound('click'), actAs({ t: 'refuse', water: waterSeats }, targetSeat)), {
+        bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: waterSeats }, targetSeat)), {
           variant: 'ghost',
         }),
         endBtn,
@@ -685,7 +685,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
     const glasses = pub.glasses ?? Array<GlassState>(6).fill('closed');
     const safeCount = glasses.filter((g) => g === 'safe').length;
     const remainingCount = glasses.filter((g) => g === 'closed').length;
-    const endBtn = pub.rounds === 'endless' ? bigButton('End game', () => actAs({ t: 'end' }, anyLocalSeat()), { variant: 'ghost' }) : null;
+    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
 
     // Sound triggers on state transitions
     if (pub.phase === 'resolve' && lastRoulettePhase !== 'resolve') {
@@ -758,7 +758,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
         { class: 'spin-water-toggle' },
         h('button', {
           class: `btn small${rouletteWater ? ' on' : ''}`,
-          text: rouletteWater ? '💧 Water swap ON (0 units)' : '💧 Use water for next pick',
+          text: rouletteWater ? '💧 Water swap ON' : '💧 Use water for next pick',
           attrs: { type: 'button', 'aria-pressed': String(rouletteWater) },
           on: {
             click: () => {
@@ -834,7 +834,7 @@ export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, 
       const top = Math.max(...pub.drinks);
       const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
       const unitWord = top === 1 ? '1 sip' : `${top} sips`;
-      const overText = top > 0 ? `Most wasted: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
+      const overText = top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
       scr.setHeader('Game over', 'Finished');
       scr.setPrompt(promptCard('Spin & Sip', overText, { sub: `${pub.turnCount} turns played`, tone: 'good' }));
       scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));

@@ -431,7 +431,7 @@ function outcome(p: PHPub): Outcome {
     winners.length === 0
       ? `${early}Nobody took every sip. Hydration heroes!`
       : `${early}${winners.length} ${winners.length === 1 ? 'player' : 'players'} took every sip (${p.round} rounds).`;
-  return { winners, text };
+  return { winners: [], title: p.endReason === 'done' ? 'Power hour complete!' : "That's time!", text };
 }
 
 export const engine: GameEngine<PHState, PHAction, PHPub, PHPriv, PHSettings> = {
