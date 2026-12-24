@@ -1,0 +1,293 @@
+/* Most Likely To: a late-night awards show. Green velvet, gold, a cream card and a wax seal. Everything is scoped to
+   this game. Backgrounds are static; the only animations are short transform/opacity ones. */
+html[data-game="most-likely"] {
+  --bg: #10281f;
+  --bg-2: #10281f;
+  --panel: #173a2d;
+  --panel-2: #1f4d3c;
+  --panel-solid: #143327;
+  --input-bg: #0c2019;
+  --border: #8f7a3f;
+  --border-soft: #2f5a49;
+  --text: #fbf5e4;
+  --dim: #bccdbf;
+  --accent: #d9b45b;
+  --accent-ink: #1d1504;
+  --lime: #f1dca3;
+  --pink: #d9b45b;
+  --cyan: #f1dca3;
+  --danger: #ff9d8c;
+  --warn: #f1dca3;
+  --radius: 4px;
+  --card: #fbf5e4;
+  --ink-dark: #10281f;
+  --wax: #8d1f2d;
+  --shadow: 0 8px 22px rgba(3, 12, 8, .5);
+  --font: 'Jost', 'Century Gothic', 'Avenir Next', system-ui, sans-serif;
+  --font-display: 'Limelight', 'Jost', Georgia, serif;
+  background-color: #10281f;
+}
+html[data-game="most-likely"] body {
+  background-color: #10281f;
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% -8%, rgba(241, 220, 163, .2), rgba(241, 220, 163, 0) 70%),
+    repeating-linear-gradient(90deg, #10281f 0 10px, #153629 22px, #1a4132 27px, #122d23 36px, #10281f 44px);
+  background-size: auto;
+  background-attachment: scroll;
+}
+
+/* ---- shell: bar, strip, buttons, dialogs ---- */
+html[data-game="most-likely"] :is(.mbar-title h2, .modal-title, .game-name, .room-code, .curtain-big) { font-weight: 400; letter-spacing: .01em; }
+html[data-game="most-likely"] .mbar { background: #0c2019; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+html[data-game="most-likely"] .mbar-status { font-weight: 400; }
+html[data-game="most-likely"] .room-code { text-shadow: none; }
+html[data-game="most-likely"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border: 1px solid var(--border); background: #143327; }
+html[data-game="most-likely"] .btn { min-height: 44px; border: 1px solid var(--border); border-radius: 3px; font-weight: 600; box-shadow: none; }
+html[data-game="most-likely"] .btn:active:not(:disabled) { box-shadow: none; }
+html[data-game="most-likely"] .btn.big { border-radius: 3px; min-height: 56px; padding: 6px 14px; line-height: 1.2; }
+html[data-game="most-likely"] .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: #f1dca3; box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgba(29, 21, 4, .45); }
+html[data-game="most-likely"] .btn.primary:hover:not(:disabled) { background: #e6c572; filter: none; }
+html[data-game="most-likely"] .btn.primary:disabled { opacity: 1; background: #2a4a3c; color: #c9d6c8; border-color: var(--border-soft); box-shadow: none; }
+html[data-game="most-likely"] .btn.danger { background: var(--wax); border-color: #c25564; color: #fff; }
+html[data-game="most-likely"] .btn.ghost { background: rgba(12, 32, 25, .8); }
+html[data-game="most-likely"] .big-sub { font-weight: 400; }
+html[data-game="most-likely"] .btn.active { background: #2a4a3c; }
+
+html[data-game="most-likely"] .strip { background: rgba(12, 32, 25, .72); }
+html[data-game="most-likely"] .chip { border: 1px solid var(--border-soft); border-radius: 3px; background: #143327; font-weight: 400; }
+html[data-game="most-likely"] .chip-name { font-weight: 600; }
+html[data-game="most-likely"] .chip.me { border-color: var(--text); }
+html[data-game="most-likely"] .chip.active { border-color: var(--accent); transform: none; }
+html[data-game="most-likely"] .chip-score { min-width: 1.5em; padding: 0 4px; border-radius: 2px; background: var(--card); color: var(--ink-dark); text-align: center; font-weight: 600; }
+
+html[data-game="most-likely"] .backdrop { background: rgba(3, 12, 8, .78); }
+html[data-game="most-likely"] .modal { border: 1px solid var(--accent); border-radius: 4px; box-shadow: 0 0 0 4px #0c2019, 0 0 0 5px var(--border), 0 20px 50px rgba(0, 0, 0, .55); }
+html[data-game="most-likely"] .modal-title { line-height: 1.15; overflow-wrap: anywhere; }
+html[data-game="most-likely"] .result-text { font-weight: 400; font-size: 1.05rem; }
+html[data-game="most-likely"] .modal.results { width: min(560px, 100%); }
+html[data-game="most-likely"] .toast { border: 1px solid var(--border); border-left: 5px solid var(--accent); border-radius: 3px; }
+
+html[data-game="most-likely"] :is(.panel, .slot, .chat) { border-width: 1px; border-radius: 4px; }
+html[data-game="most-likely"] .slot { border-left-width: 5px; }
+html[data-game="most-likely"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border: 1px solid var(--border); border-radius: 3px; }
+html[data-game="most-likely"] .seg { border: 1px solid var(--border-soft); border-radius: 3px; }
+html[data-game="most-likely"] .seg.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+html[data-game="most-likely"] .seg-main { font-weight: 600; }
+html[data-game="most-likely"] .field-label, html[data-game="most-likely"] .sub { font-weight: 600; letter-spacing: .04em; text-transform: none; font-size: .95rem; }
+html[data-game="most-likely"] h3.sub { font-weight: 400; font-size: 1.15rem; margin-top: 14px; color: var(--lime); }
+html[data-game="most-likely"] h3.sub:first-child { margin-top: 0; }
+html[data-game="most-likely"] .toggle-text { font-weight: 600; }
+html[data-game="most-likely"] .toggle-text small { font-weight: 400; font-size: .85rem; }
+html[data-game="most-likely"] .lobby-night-sum { border-radius: 3px; background: #0c2019; border-color: var(--border); font-weight: 600; }
+
+/* ---- game page: marquee first, then the way in, then the rules ---- */
+html[data-game="most-likely"] .gamepage-top { display: contents; }
+html[data-game="most-likely"] .gamepage-body > .menu { order: 1; }
+html[data-game="most-likely"] .gamepage-top > div:last-child { order: 2; }
+html[data-game="most-likely"] .gamepage-body > .panel { order: 3; }
+html[data-game="most-likely"] .aw-hero { flex: none; width: 100%; max-width: 520px; margin: 0 auto; border: 1px solid var(--accent); box-shadow: 0 0 0 4px #0c2019, 0 0 0 5px var(--border); }
+html[data-game="most-likely"] .aw-hero svg { display: block; width: 100%; height: auto; }
+html[data-game="most-likely"] .aw-hero text { font-family: var(--font-display); }
+html[data-game="most-likely"] .rules li::marker { color: var(--accent); }
+
+/* ---- pass-the-phone curtain ---- */
+html[data-game="most-likely"] .curtain {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 45%, rgba(241, 220, 163, .2), rgba(241, 220, 163, 0) 75%),
+    repeating-linear-gradient(90deg, #0c2019 0 6px, #1a4132 24px, #24594a 30px, #143327 40px, #0c2019 52px);
+}
+html[data-game="most-likely"] .curtain-card { position: relative; border: 1px solid var(--accent); border-radius: 4px; background: #0c2019; box-shadow: 0 0 0 4px #0c2019, 0 0 0 5px var(--border), 0 16px 36px rgba(0, 0, 0, .5); }
+html[data-game="most-likely"] .curtain-card::before { content: 'Secret vote'; align-self: center; padding: 3px 14px; background: var(--wax); color: #fff; font-weight: 600; }
+html[data-game="most-likely"] .curtain-big b { font-weight: 400; overflow-wrap: anywhere; }
+
+/* ---- play screen ---- */
+html[data-game="most-likely"] .aw { flex: 1; min-height: 0; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
+html[data-game="most-likely"] .aw p { margin: 0; }
+html[data-game="most-likely"] .aw-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; }
+html[data-game="most-likely"] .aw-who { flex: 1; min-width: 0; text-align: center; font-weight: 600; font-size: 1.1rem; overflow-wrap: anywhere; line-height: 1.2; }
+html[data-game="most-likely"] .si-level { border: 1px solid var(--border); border-radius: 3px; background: #0c2019; }
+html[data-game="most-likely"] .si-level-name { font-weight: 600; min-width: 4em; }
+html[data-game="most-likely"] .pk-cd { min-width: 90px; }
+html[data-game="most-likely"] .pk-cd-bar { height: 8px; border-radius: 0; background: #0c2019; }
+html[data-game="most-likely"] .pk-cd-fill { border-radius: 0; background: var(--accent); }
+html[data-game="most-likely"] .pk-cd.low .pk-cd-fill { background: var(--danger); }
+html[data-game="most-likely"] .pk-cd.low .pk-cd-text { animation: none; }
+html[data-game="most-likely"] .pk-cd-text { font-weight: 600; }
+html[data-game="most-likely"] .aw-a { flex: none; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="most-likely"] .aw-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+html[data-game="most-likely"] .aw-foot { flex: none; display: flex; flex-direction: column; gap: 6px; }
+html[data-game="most-likely"] .aw-buttons { display: flex; gap: 8px; }
+html[data-game="most-likely"] .aw-buttons .btn.big { flex: 1; width: auto; }
+html[data-game="most-likely"] .aw-end { flex: none; min-height: 48px; }
+
+html[data-game="most-likely"] .aw-card { position: relative; padding: 16px 18px; background: var(--card); color: var(--ink-dark); text-align: center; box-shadow: inset 0 0 0 5px var(--card), inset 0 0 0 6px var(--accent), var(--shadow); }
+html[data-game="most-likely"] .aw-card-lead { font-size: 1rem; color: #4a5f52; line-height: 1.2; }
+html[data-game="most-likely"] .aw-card-text { font-weight: 600; font-size: 1.6rem; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-card.m .aw-card-text { font-size: 1.35rem; }
+html[data-game="most-likely"] .aw-card.s .aw-card-text { font-size: 1.18rem; }
+html[data-game="most-likely"] .aw-card.twist { box-shadow: inset 0 0 0 5px var(--card), inset 0 0 0 8px var(--wax), var(--shadow); }
+html[data-game="most-likely"] .aw-card.twist .aw-card-lead { color: var(--wax); font-weight: 600; }
+html[data-game="most-likely"] .aw-ribbon { display: inline-block; margin-bottom: 4px; padding: 1px 12px; background: var(--wax); color: #fff; font-weight: 600; font-size: .9rem; }
+
+html[data-game="most-likely"] .aw-news { padding: 8px 12px; background: var(--wax); color: #fff; font-weight: 600; text-align: center; line-height: 1.25; }
+html[data-game="most-likely"] .aw-jury { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; font-size: .95rem; }
+html[data-game="most-likely"] .aw-pips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+html[data-game="most-likely"] .aw-pips i { width: 9px; height: 9px; border: 1px solid var(--accent); transform: rotate(45deg); }
+html[data-game="most-likely"] .aw-pips i.on { background: var(--accent); }
+
+html[data-game="most-likely"] .aw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px; }
+html[data-game="most-likely"] .aw-tile { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 56px; padding: 6px 8px; border: 1px solid var(--border-soft); border-radius: 3px; background: #143327; color: var(--text); text-align: left; }
+html[data-game="most-likely"] .aw-tile-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+html[data-game="most-likely"] .aw-tile-name { font-weight: 600; font-size: 1.08rem; overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-tile.long .aw-tile-name { font-size: .95rem; }
+html[data-game="most-likely"] .aw-tile.xlong .aw-tile-name { font-size: .78rem; }
+html[data-game="most-likely"] .aw-tile-sub { font-size: .85rem; color: var(--dim); }
+html[data-game="most-likely"] .aw-tile.on { background: var(--card); color: var(--ink-dark); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+html[data-game="most-likely"] .aw-tile.on .aw-tile-sub { color: #4a5f52; }
+/* Picked: a wax seal with a tick replaces the initials. */
+html[data-game="most-likely"] .aw-tile.on .avatar { background: var(--wax); font-size: 0; }
+html[data-game="most-likely"] .aw-tile.on .avatar::after { content: '✓'; color: #fff; font-size: 1rem; }
+html[data-game="most-likely"] .aw-tiles.roomy .aw-tile { min-height: 76px; }
+html[data-game="most-likely"] .aw-tiles.roomy .aw-tile-name { font-size: 1.2rem; }
+html[data-game="most-likely"] .aw-tiles.roomy .long .aw-tile-name { font-size: 1.02rem; }
+html[data-game="most-likely"] .aw-tiles.roomy .xlong .aw-tile-name { font-size: .8rem; }
+html[data-game="most-likely"] .aw-tiles.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+html[data-game="most-likely"] .aw-tiles.compact .aw-tile { min-height: 46px; padding: 3px 5px; gap: 5px; }
+html[data-game="most-likely"] .aw-tiles.compact .aw-tile-name { font-size: .92rem; }
+html[data-game="most-likely"] .aw-tiles.compact .aw-tile.long .aw-tile-name { font-size: .74rem; }
+html[data-game="most-likely"] .aw-tiles.compact .aw-tile-sub { font-size: .75rem; }
+html[data-game="most-likely"] .aw-tiles.compact .avatar { width: 22px; height: 22px; font-size: .62rem; }
+
+html[data-game="most-likely"] .aw-sealed { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 0 4px; text-align: center; font-size: 1.1rem; }
+html[data-game="most-likely"] .aw-big { font-family: var(--font-display); font-size: clamp(1.5rem, 7vw, 2.1rem); line-height: 1.15; color: var(--accent); overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-box { width: min(200px, 48vw); }
+html[data-game="most-likely"] .aw-box svg { display: block; overflow: visible; width: 100%; height: auto; }
+html[data-game="most-likely"] .aw-box-ballot { transform: translateY(60px); }
+html[data-game="most-likely"] .aw-box.drop .aw-box-ballot { animation: aw-drop .55s ease-in both; }
+@keyframes aw-drop { 0% { opacity: 0; transform: translateY(-34px); } 40%, 58% { opacity: 1; transform: translateY(-10px); } 100% { transform: translateY(60px); } }
+html[data-game="most-likely"] .aw-waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 4px 0; }
+html[data-game="most-likely"] .aw-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; background: #143327; border: 1px solid var(--border-soft); border-radius: 3px; }
+html[data-game="most-likely"] .aw-tag b { font-weight: 600; }
+
+/* The count and the envelope */
+html[data-game="most-likely"] .aw-slot { position: relative; height: 214px; display: flex; align-items: center; justify-content: center; }
+html[data-game="most-likely"] .aw.counting .aw-slot { height: 134px; }
+html[data-game="most-likely"] .aw.counting .aw-env { align-self: flex-end; margin-top: -80px; }
+html[data-game="most-likely"] .aw.counting .aw-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-game="most-likely"] .aw.reveal:not(.opened) .aw-card { padding: 11px 14px; }
+html[data-game="most-likely"] .aw.reveal:not(.opened) .aw-card-text { font-size: 1.1rem; }
+html[data-game="most-likely"] .aw-ballot { width: min(290px, 100%); min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 14px; background: var(--card); color: var(--ink-dark); text-align: center; box-shadow: inset 0 0 0 5px var(--card), inset 0 0 0 6px var(--accent), var(--shadow); animation: aw-unfold .2s ease-out; }
+html[data-game="most-likely"] .aw-ballot small { font-size: 1rem; color: #4a5f52; overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-ballot b { font: 400 2.3rem/1.1 var(--font-display); }
+html[data-game="most-likely"] .aw-ballot.long b { font-size: 1.6rem; }
+html[data-game="most-likely"] .aw-ballot.xlong b { font-size: 1.05rem; overflow-wrap: anywhere; }
+@keyframes aw-unfold { from { opacity: 0; transform: scaleY(.3); } }
+html[data-game="most-likely"] .aw-line { text-align: center; font-size: 1.05rem; line-height: 1.25; }
+html[data-game="most-likely"] .aw-line.strong { font-weight: 600; font-size: 1.25rem; color: var(--lime); }
+
+html[data-game="most-likely"] .aw-env { position: relative; width: 300px; height: 214px; flex: none; overflow: hidden; }
+html[data-game="most-likely"] .aw.counting .aw-env { animation: aw-in .25s ease-out; }
+html[data-game="most-likely"] .aw-env > * { position: absolute; }
+html[data-game="most-likely"] .aw-env svg { display: block; width: 100%; height: 100%; }
+html[data-game="most-likely"] .aw-env-back { inset: 0; }
+html[data-game="most-likely"] .aw-env-lift { transform-origin: 0 86px; transform: scaleY(0); transition: transform .16s ease-out .14s; }
+html[data-game="most-likely"] .aw-env-card { left: 18px; right: 18px; top: 0; height: 176px; padding: 12px 14px 0; display: flex; flex-direction: column; gap: 2px; background: var(--card); color: var(--ink-dark); text-align: center; box-shadow: inset 0 0 0 4px var(--card), inset 0 0 0 5px var(--accent); transform: translateY(96px); visibility: hidden; transition: transform .5s cubic-bezier(.2, .9, .3, 1) .28s, visibility 0s .2s; }
+html[data-game="most-likely"] .aw-env-line { flex: none; text-wrap: balance; font-size: .84rem; line-height: 1.15; color: #3c5145; }
+html[data-game="most-likely"] .aw-names { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+html[data-game="most-likely"] .aw-names.si-scrolls { overflow-y: auto; }
+html[data-game="most-likely"] .aw-name span { white-space: nowrap; }
+html[data-game="most-likely"] .aw-name { display: block; width: 100%; font-family: var(--font-display); line-height: 1.05; }
+html[data-game="most-likely"] .aw-env-front { left: 0; right: 0; bottom: 0; height: 130px; }
+html[data-game="most-likely"] .aw-env-flap { left: 0; right: 0; top: 84px; height: 86px; transform-origin: 50% 0; transition: transform .16s ease-in; }
+html[data-game="most-likely"] .aw-seal { left: 50%; top: 142px; width: 42px; height: 42px; margin-left: -21px; display: flex; align-items: center; justify-content: center; border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; background: var(--wax); box-shadow: inset 0 0 0 3px #8d1f2d, inset 0 0 0 4px #c25564; color: #fff; font: 400 1.25rem/1 var(--font-display); }
+html[data-game="most-likely"] .aw-env.open .aw-env-lift { transform: none; }
+html[data-game="most-likely"] .aw-env.open .aw-env-flap { transform: scaleY(0); }
+html[data-game="most-likely"] .aw-env.open .aw-env-card { transform: none; visibility: visible; }
+@keyframes aw-in { from { opacity: 0; transform: translateY(16px); } }
+
+html[data-game="most-likely"] .aw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+html[data-game="most-likely"] .aw-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; background: #143327; border: 1px solid var(--border-soft); border-radius: 3px; }
+html[data-game="most-likely"] .aw-row.full { min-height: 52px; }
+html[data-game="most-likely"] .aw-row.top { border-color: var(--accent); }
+html[data-game="most-likely"] .aw-row > .aw-row-name { flex: 1; }
+html[data-game="most-likely"] .aw-row-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.15; }
+html[data-game="most-likely"] .aw.counting .aw-row.long .aw-row-name { font-size: .84rem; }
+html[data-game="most-likely"] .aw.counting .aw-row.xlong .aw-row-name { font-size: .8rem; }
+html[data-game="most-likely"] .aw.counting .aw-row.xlong .avatar { display: none; }
+html[data-game="most-likely"] .aw-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html[data-game="most-likely"] .aw-row small { font-size: .85rem; line-height: 1.2; color: var(--dim); overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-row .aw-pips { gap: 5px; padding: 3px 2px 1px; }
+html[data-game="most-likely"] .aw-row .aw-pips i { width: 7px; height: 7px; }
+html[data-game="most-likely"] .aw-pips i.new { animation: aw-pop .25s ease-out; }
+@keyframes aw-pop { from { transform: rotate(45deg) scale(2.2); opacity: 0; } }
+html[data-game="most-likely"] .aw-row-count { min-width: 1.4em; text-align: right; font-weight: 600; font-size: 1.1rem; }
+html[data-game="most-likely"] .aw-drink { flex: none; max-width: 40%; padding: 3px 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-align: center; line-height: 1.15; }
+html[data-game="most-likely"] .aw-drink.wet { background: #cfe6f0; color: #0e2a38; }
+html[data-game="most-likely"] .aw-water { flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border-soft); border-radius: 3px; background: #0c2019; font-size: 1.1rem; }
+html[data-game="most-likely"] .aw-water.on { background: #cfe6f0; border-color: #fff; }
+html[data-game="most-likely"] .aw-you { text-align: center; font-weight: 600; }
+html[data-game="most-likely"] .aw-you.drink { color: var(--accent); font-size: 1.15rem; }
+
+/* Upright, the open envelope and the list scroll as one; the buttons stay in reach. */
+@media (orientation: portrait), (min-height: 521px) {
+  html[data-game="most-likely"] .aw.opened { overflow-y: auto; padding-bottom: 0; }
+  html[data-game="most-likely"] .aw.opened .aw-b { flex: 1 0 auto; overflow: visible; }
+  html[data-game="most-likely"] .aw.opened .aw-foot { position: sticky; bottom: 0; z-index: 1; margin: 0 -12px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); background: #0c2019; border-top: 1px solid var(--border); }
+}
+
+/* ---- the programme (results) ---- */
+html[data-game="most-likely"] .aw-prog { background: var(--card); color: var(--ink-dark); padding: 14px; box-shadow: inset 0 0 0 5px var(--card), inset 0 0 0 6px var(--accent); }
+html[data-game="most-likely"] .aw-prog p { margin: 0; }
+html[data-game="most-likely"] .aw-prog-head { text-align: center; font: 400 1.5rem/1.2 var(--font-display); }
+html[data-game="most-likely"] .aw-credit { padding: 10px 0; border-top: 1px solid #d9b45b; }
+html[data-game="most-likely"] .aw-prog-head + .aw-credit { margin-top: 8px; }
+html[data-game="most-likely"] .aw-credit-head { display: flex; align-items: center; gap: 8px; }
+html[data-game="most-likely"] .aw-credit-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="most-likely"] .aw-credit-who b { font-weight: 600; font-size: 1.1rem; overflow-wrap: anywhere; }
+html[data-game="most-likely"] .aw-credit-who span { font-size: .92rem; color: #4a5f52; }
+html[data-game="most-likely"] .aw-credit.star .aw-credit-who b { font: 400 1.2rem/1.15 var(--font-display); color: var(--wax); }
+html[data-game="most-likely"] .aw-credit-votes { flex: none; font-weight: 600; }
+html[data-game="most-likely"] .aw-credit-list { list-style: none; margin: 6px 0 0; padding: 0; }
+html[data-game="most-likely"] .aw-credit-list li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0 2px 18px; line-height: 1.25; position: relative; }
+html[data-game="most-likely"] .aw-credit-list li::before { content: '★'; position: absolute; left: 0; color: #8f6d25; }
+html[data-game="most-likely"] .aw-credit-list span { flex: 1; min-width: 0; }
+html[data-game="most-likely"] .aw-credit-list small { flex: none; font-size: .85rem; color: #4a5f52; }
+html[data-game="most-likely"] .aw-credit-none { margin-top: 4px; font-size: .95rem; color: #4a5f52; }
+html[data-game="most-likely"] .aw-prog .aw-credit-drinks { margin-top: 4px; font-size: .85rem; color: #4a5f52; }
+html[data-game="most-likely"] .aw.over .aw-a { text-align: center; padding-top: 8px; gap: 2px; }
+
+@media (min-width: 700px) and (min-height: 521px) {
+  html[data-game="most-likely"] .aw-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html[data-game="most-likely"] .aw-tiles.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-game="most-likely"] .aw-card-text { font-size: 2rem; }
+  html[data-game="most-likely"] .aw-card.m .aw-card-text { font-size: 1.7rem; }
+  html[data-game="most-likely"] .aw-card.s .aw-card-text { font-size: 1.45rem; }
+}
+
+/* ---- landscape phones: names (or the envelope) left, question and buttons right ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="most-likely"] .match > .mbar > * { margin-top: calc(3px + env(safe-area-inset-top)); }
+  html[data-game="most-likely"] .match > .mbar > .mbar-title { min-width: 128px; }
+  html[data-game="most-likely"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="most-likely"] .match > .strip { background: none; }
+  html[data-game="most-likely"] .aw { max-width: none; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px 14px; padding: 4px calc(12px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  html[data-game="most-likely"] .aw-head { grid-area: 1 / 2; }
+  html[data-game="most-likely"] .aw-foot { grid-area: 3 / 2; }
+  html[data-game="most-likely"] .aw-a { grid-area: 2 / 2; min-height: 0; overflow-y: auto; gap: 6px; }
+  html[data-game="most-likely"] .aw-b { grid-area: 1 / 1 / -1 / 2; }
+  html[data-game="most-likely"] .aw.reveal .aw-a { grid-area: 1 / 1 / -1 / 2; justify-content: center; }
+  html[data-game="most-likely"] .aw.reveal .aw-b { grid-area: 2 / 2; }
+  html[data-game="most-likely"] .aw-card { padding: 11px 14px; }
+  html[data-game="most-likely"] .aw-card .aw-card-text { font-size: 1.2rem; }
+  html[data-game="most-likely"] .aw-card.s .aw-card-text { font-size: 1.05rem; }
+  html[data-game="most-likely"] .aw-tiles .aw-tile { min-height: 48px; }
+  html[data-game="most-likely"] .btn.big { min-height: 48px; }
+  html[data-game="most-likely"] .aw.sealed .aw-b { display: flex; flex-direction: column; justify-content: safe center; }
+  html[data-game="most-likely"] .aw-sealed { padding: 24px 0 0; }
+  html[data-game="most-likely"] .aw-box { width: 150px; }
+  html[data-game="most-likely"] .aw.over { display: flex; }
+  html[data-game="most-likely"] .gamepage-body { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="most-likely"] .aw-env :is(.aw-env-card, .aw-env-flap, .aw-env-lift) { transition: none; }
+}

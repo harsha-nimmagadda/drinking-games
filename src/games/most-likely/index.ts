@@ -1,7 +1,12 @@
+import '@fontsource/limelight/latin-400.css';
+import '@fontsource/jost/latin-400.css';
+import '@fontsource/jost/latin-600.css';
+import './theme.css';
 import { parseRules } from '../../drink/night';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
 import type { GameDef } from '../types';
+import { renderHero } from './art';
 import {
   DEFAULT_SETTINGS,
   engine,
@@ -15,6 +20,7 @@ import {
   type VoteTimerOpt,
 } from './engine';
 import meta from './meta';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const game: GameDef<MLState, MLAction, MLPub, MLPriv, MLSettings> = {
@@ -23,13 +29,13 @@ const game: GameDef<MLState, MLAction, MLPub, MLPriv, MLSettings> = {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
     summary: (s) =>
-      `${s.rounds === 'endless' ? 'Endless' : `${s.rounds} rounds`} · ${s.ramp ? 'ramps up' : 'full level'} · ${s.voteTimerSec}s vote`,
+      `${s.rounds === 'endless' ? 'Endless' : `${s.rounds} awards`} · ${s.ramp ? 'ramps up' : 'full level'} · ${s.voteTimerSec}s vote`,
     form(get, set, disabled) {
       return h(
         'div',
         { class: 'settings-form' },
         segmented<RoundsOpt>(
-          'Rounds',
+          'Awards',
           [
             { value: 10, text: '10' },
             { value: 15, text: '15' },
@@ -45,7 +51,7 @@ const game: GameDef<MLState, MLAction, MLPub, MLPriv, MLSettings> = {
           'Ramp up the level',
           () => get().ramp,
           (v) => set({ ...get(), night: parseRules(get().night), ramp: v }),
-          { disabled, hint: 'Starts at Chill and climbs evenly to your Tonight max level' },
+          { disabled, hint: 'Starts at Chill and climbs to tonight’s maximum level' },
         ),
         segmented<VoteTimerOpt>(
           'Vote timer (online)',
@@ -63,6 +69,8 @@ const game: GameDef<MLState, MLAction, MLPub, MLPriv, MLSettings> = {
   },
   engine,
   createUI,
+  renderHero,
+  renderResults,
 };
 
 export default game;

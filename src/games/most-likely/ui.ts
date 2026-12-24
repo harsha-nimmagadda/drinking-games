@@ -1,517 +1,435 @@
-import { drinkChip, DrinkCard, type Drink } from '../../drink';
-import {
-  avatar,
-  bigButton,
-  burstConfetti,
-  injectStyle,
-  note,
-  PartyScreen,
-  playerOptions,
-  promptCard,
-  scoreboard,
-  VoteGrid,
-} from '../../party/kit';
-import { seatColor } from '../../party/colors';
-import { h } from '../../ui/dom';
-import type { GameUI, PlayerInfo, Seat, UICtx } from '../types';
-import { computeAwards, type MLAction, type MLPriv, type MLPub, type MLSettings, type MLView } from './engine';
-import { PROMPT_BY_ID } from './prompts';
+/**
+ * Play screen: an awards night. Three areas (`aw-a`: category card or envelope, `aw-b`: names or results, `aw-foot`:
+ * buttons) between a small head row. A screen is built once per step (its key) and then patched, so taps, focus and
+ * scrolling survive the shell's frequent updates.
+ */
+import { drinkText, type Drink } from '../../drink';
+import { calm, FitText, LevelControl } from '../../kits/say-it/kit';
+import { avatar, bigButton, burstConfetti, Countdown } from '../../party/kit';
+import { h, type Child } from '../../ui/dom';
+import type { GameUI, Seat, UICtx } from '../types';
+import { ballotBox, Envelope } from './art';
+import { joinNames, plural, stem } from './awards';
+import { ballotMs, DRUMROLL_MS, stars, type DrinkerBreakdown, type MLAction, type MLPriv, type MLPub, type MLSettings, type MLView, type RevealSummary } from './engine';
+import { renderResults } from './results';
+import { sounds } from './sounds';
 
-const CSS = `
-.ml .ml-voter-banner {
-  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
-  padding: 10px 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--border-soft);
-}
-.ml .ml-voter-banner .avatar { --av: var(--ink); }
-.ml .ml-voter-text { font-family: var(--font-display); font-size: 1.1rem; font-weight: 900; color: var(--text); }
-.ml .ml-voter-sub { font-size: .85rem; color: var(--dim); font-weight: 700; }
-.ml .ml-hot .dk-card {
-  border-color: #ff5a36;
-  box-shadow: 0 7px 0 rgba(4, 2, 10, .6), 0 0 42px -10px rgba(255, 90, 54, .7);
-}
-.ml .ml-hot .dk-card-label { color: #ff8c69; }
-.ml .ml-progress {
-  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04);
-  font-size: .88rem; font-weight: 700; color: var(--dim);
-}
-.ml .ml-progress-avatars { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.ml .ml-unanimous {
-  text-align: center; padding: 12px 16px; border-radius: 20px;
-  background: linear-gradient(135deg, rgba(255, 46, 147, .24), rgba(255, 182, 39, .24));
-  border: 2px solid var(--accent);
-  font-family: var(--font-display); font-size: 1.35rem; font-weight: 900; color: var(--accent);
-  letter-spacing: .04em;
-}
-.ml .ml-drinkers { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.ml .ml-drinker-info { flex: 1; min-width: 7ch; display: flex; flex-direction: column; gap: 2px; }
-.ml .ml-drinker-reason { font-size: .8rem; color: var(--dim); font-weight: 700; }
-.ml .ml-drinker-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ml .ml-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; width: 100%; }
-.ml .ml-award-card {
-  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 20px;
-  background: var(--panel); border: 2px solid var(--border-soft);
-}
-.ml .ml-award-card.top { border-color: var(--accent); background: rgba(255, 182, 39, .12); }
-.ml .ml-award-card.mystery { border-color: #4fd1c5; background: rgba(79, 209, 197, .1); }
-.ml .ml-award-title { font-size: .82rem; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
-.ml .ml-award-card.top .ml-award-title { color: var(--accent); }
-.ml .ml-award-card.mystery .ml-award-title { color: #4fd1c5; }
-.ml .ml-award-winners { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ml .ml-award-name { font-family: var(--font-display); font-size: 1.15rem; font-weight: 900; }
-.ml .ml-award-stat { font-size: .85rem; color: var(--dim); font-weight: 700; }
-`;
+const GOLDS = ['#d9b45b', '#f1dca3', '#fbf5e4', '#8d1f2d'];
 
-interface VoteStep {
-  target: Seat;
+interface Ballot {
   voter: Seat;
+  target: Seat;
 }
 
-function buildRevealSteps(counts: readonly number[], voters: readonly Seat[][]): VoteStep[] {
-  const steps: VoteStep[] = [];
-  for (let target = 0; target < voters.length; target++) {
-    for (const voter of voters[target] ?? []) {
-      steps.push({ target, voter });
-    }
-  }
-  steps.sort((a, b) => (counts[a.target] ?? 0) - (counts[b.target] ?? 0) || a.target - b.target || a.voter - b.voter);
-  return steps;
+/** Reading order: everybody's first vote, then second votes and so on, so the leaders pull away at the end. */
+export function readingOrder(r: Pick<RevealSummary, 'counts' | 'voters'>): Ballot[] {
+  const all = r.voters.flatMap((vs, target) => vs.map((voter, k) => ({ voter, target, k })));
+  all.sort((a, b) => a.k - b.k || (r.counts[a.target] ?? 0) - (r.counts[b.target] ?? 0) || a.target - b.target);
+  return all.map(({ voter, target }) => ({ voter, target }));
 }
+
+function drinksText(base: Drink | null, tax: Drink | null): string {
+  if (base?.k === 'sip' && tax?.k === 'sip') return drinkText({ k: 'sip', n: base.n + tax.n });
+  return [base, tax].filter((d): d is Drink => d !== null).map(drinkText).join(' + ');
+}
+
+/** Smaller type for longer names, so they stay in one piece. */
+const nameSize = (name: string): string => {
+  const longest = Math.max(...name.split(/[\s-]+/).map((w) => Array.from(w).length));
+  return longest > 14 ? ' xlong' : longest > 9 ? ' long' : '';
+};
+
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
 export function createUI(ctx: UICtx<MLAction, MLSettings>): GameUI<MLPub, MLPriv> {
-  injectStyle('most-likely', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'ml' });
-  scr.countdown.onLow = () => ctx.sound('tick');
-
-  const cardView = new DrinkCard();
-  const cardWrap = h('div', { class: 'ml-card-wrap' }, cardView.el);
-
+  const pass = ctx.mode === 'pass';
   const nameOf = (s: Seat): string => ctx.players[s]?.name ?? `Player ${s + 1}`;
-  const anyLocalSeat = (): Seat => ctx.localSeats[0] ?? 0;
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
 
-  let draftVote: Seat | null = null;
-  let lastVoteKey = '';
-  let lastRevealKey = '';
-  let revealSteps: VoteStep[] = [];
-  let revealShown = 0;
-  let revealTimer: ReturnType<typeof setInterval> | null = null;
-  let waterSeats = new Set<Seat>();
-  let lastView: { view: MLView; viewer: Seat | null; canAct: boolean } | null = null;
-
-  const voteGrid = new VoteGrid(ctx.players, {
-    max: 1,
-    columns: 2,
-    onPick: (ids) => {
-      draftVote = ids[0] ?? null;
-      if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-    },
+  const countdown = new Countdown();
+  countdown.onLow = () => {
+    if (last && last.viewer !== null && !last.view.pub.voted[last.viewer]) sounds.tick();
+  };
+  /** Any seat on this device that is still in the game (for actions that belong to the whole table). */
+  const tableSeat = (pub: MLPub): Seat | null => ctx.localSeats.find((s) => !pub.gone[s]) ?? null;
+  const level = new LevelControl((delta) => {
+    const seat = last ? tableSeat(last.view.pub) : null;
+    if (seat !== null) ctx.act({ t: 'level', delta }, seat);
   });
+  const who = h('div', { class: 'aw-who' });
+  const head = h('div', { class: 'aw-head' }, level.el, who, countdown.el);
+  const a = h('div', { class: 'aw-a' });
+  const b = h('div', { class: 'aw-b' });
+  const foot = h('div', { class: 'aw-foot' });
+  const root = h('div', { class: 'aw' }, head, a, b, foot);
+  ctx.mount.replaceChildren(root);
 
-  function stopRevealTimer(): void {
-    if (revealTimer) clearInterval(revealTimer);
-    revealTimer = null;
-  }
+  const envelope = new Envelope();
+  const fit = new FitText(envelope.nameBox, envelope.name, { min: 13, max: 46 });
 
-  function finishRevealNow(unanimous: boolean): void {
-    stopRevealTimer();
-    revealShown = revealSteps.length;
-    ctx.sound(unanimous ? 'win' : 'chips');
-    if (unanimous) burstConfetti(scr.el);
-    if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-  }
+  let last: { view: MLView; viewer: Seat | null } | null = null;
+  let key = '';
+  let patch: (pub: MLPub, priv: MLPriv | null) => void = () => {};
+  let timer: ReturnType<typeof setInterval> | null = null;
 
-  function formatPrompt(pub: MLPub): { label: string; text: string; sub?: string } {
-    const raw = pub.promptId ? PROMPT_BY_ID.get(pub.promptId) : undefined;
-    const stem = raw?.text ?? 'bring the best vibes tonight?';
-    if (pub.hotTake) {
-      return {
-        label: '🔥 Hot take · Least likely',
-        text: `Who's the LEAST likely to ${stem}`,
-        sub: 'Plot twist! Vote for who is LEAST likely — most votes still drinks.',
-      };
+  const stopTimer = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+
+  function show(kind: string, inA: Child[], inB: Child[], inFoot: Child[]): void {
+    root.className = `aw ${kind}`;
+    for (const [el, nodes] of [[a, inA], [b, inB], [foot, inFoot]] as const) {
+      el.replaceChildren();
+      for (const n of nodes) if (n) el.append(n);
+      el.hidden = el.childElementCount === 0;
     }
-    return {
-      label: 'Most Likely To',
-      text: `Who's most likely to ${stem}`,
-      sub: pub.phase === 'vote' ? 'Vote secretly · Self-vote adds +1 sip tax' : undefined,
+    b.scrollTop = 0;
+  }
+
+  const endButton = (): HTMLElement | null => (ctx.requestEnd ? h('button', { class: 'btn ghost aw-end', text: 'End show', attrs: { type: 'button' }, on: { click: () => ctx.requestEnd?.() } }) : null);
+
+  function categoryCard(pub: MLPub): HTMLElement {
+    const text = `${stem(pub.promptId)}?`;
+    return h(
+      'div',
+      { class: `aw-card${pub.hotTake ? ' twist' : ''}${text.length > 70 ? ' s' : text.length > 42 ? ' m' : ''}` },
+      pub.hotTake ? h('span', { class: 'aw-ribbon', text: 'Twist' }) : null,
+      h('p', { class: 'aw-card-lead', text: pub.hotTake ? 'Who is the LEAST likely to' : 'Who is most likely to' }),
+      h('p', { class: 'aw-card-text', text }),
+    );
+  }
+
+  /** "2 of 5 ballots in" as words and pips. */
+  function jury(pub: MLPub): HTMLElement {
+    const live = ctx.players.filter((p) => !pub.gone[p.seat]);
+    const n = live.filter((p) => pub.voted[p.seat]).length;
+    return h(
+      'div',
+      { class: 'aw-jury' },
+      h('span', { text: `${n} of ${live.length} ballots in` }),
+      h('span', { class: 'aw-pips', attrs: { 'aria-hidden': 'true' } }, ...live.map((_, i) => h('i', { class: i < n ? 'on' : '' }))),
+    );
+  }
+
+  // ---- voting ---------------------------------------------------------------------------------
+
+  function buildPick(pub: MLPub, priv: MLPriv | null, viewer: Seat): void {
+    let draft = priv?.vote ?? null;
+    const kept = draft;
+    const live = ctx.players.filter((p) => !pub.gone[p.seat]);
+    const compact = live.length > 8 && live.every((p) => nameSize(p.name) !== ' xlong');
+    const seal = bigButton(
+      '',
+      () => {
+        if (draft === null) return;
+        ctx.act({ t: 'vote', target: draft }, viewer);
+      },
+      { variant: 'primary' },
+    );
+    const label = seal.querySelector('.big-main')!;
+    const tiles = live.map((p) => {
+      const self = p.seat === viewer;
+      const tile = h(
+        'button',
+        {
+          class: `aw-tile${nameSize(p.name)}`,
+          attrs: { type: 'button' },
+          on: {
+            click: () => {
+              draft = p.seat;
+              sounds.pick();
+              sync();
+            },
+          },
+        },
+        avatar(p.name, p.seat, 'sm'),
+        h('span', { class: 'aw-tile-text' }, h('span', { class: 'aw-tile-name', text: p.name }), self ? h('span', { class: 'aw-tile-sub', text: 'you, +1 sip' }) : null),
+      );
+      return { seat: p.seat, tile };
+    });
+    const sync = () => {
+      for (const { seat, tile } of tiles) {
+        tile.classList.toggle('on', seat === draft);
+        tile.setAttribute('aria-pressed', String(seat === draft));
+      }
+      seal.disabled = draft === null;
+      label.textContent = draft === null ? 'Pick a name' : draft === viewer ? 'Seal a vote for yourself' : `${draft === kept ? 'Keep' : 'Seal'} my vote for ${nameOf(draft)}`;
+    };
+    sync();
+    const left = pub.recast === null ? '' : nameOf(pub.recast);
+    const news = !left
+      ? null
+      : h('p', {
+          class: 'aw-news',
+          attrs: { role: 'status' },
+          text: priv?.lost
+            ? `${left} left, so your vote for them is void. Pick again.`
+            : kept !== null
+              ? `${left} left. Your vote still counts, or change it now.`
+              : `${left} left. Votes for them are void.`,
+        });
+    const progress = h('div');
+    show('vote', [categoryCard(pub), news, progress], [h('div', { class: `aw-tiles${compact ? ' compact' : live.length <= 6 ? ' roomy' : ''}`, attrs: { role: 'group', 'aria-label': 'Your vote' } }, ...tiles.map((t) => t.tile))], [seal]);
+    patch = (p) => progress.replaceChildren(jury(p));
+  }
+
+  function buildSealed(pub: MLPub, priv: MLPriv | null, viewer: Seat | null, animate: boolean): void {
+    const voted = viewer !== null && !!pub.voted[viewer];
+    if (voted && animate) sounds.drop();
+    const pickLine = !pass && priv?.vote != null ? `You picked ${priv.vote === viewer ? 'yourself' : nameOf(priv.vote)}.` : '';
+    const waiting = h('div', { class: 'aw-waiting' });
+    const progress = h('div');
+    show(
+      'vote sealed',
+      [categoryCard(pub), progress],
+      [
+        h(
+          'div',
+          { class: 'aw-sealed', attrs: { role: 'status' } },
+          ballotBox(voted && animate),
+          h('p', { class: 'aw-big', text: voted ? 'Your vote is sealed' : 'The jury is voting' }),
+          pass ? h('p', { text: 'Pass the phone on.' }) : pickLine ? h('p', { text: pickLine }) : null,
+        ),
+        pass ? null : waiting,
+      ],
+      [pass ? null : endButton()],
+    );
+    patch = (p) => {
+      progress.replaceChildren(jury(p));
+      const missing = ctx.players.filter((x) => !p.gone[x.seat] && !p.voted[x.seat]);
+      waiting.replaceChildren(
+        ...(missing.length ? [h('span', { text: 'Still voting:' }), ...missing.map((x) => h('span', { class: 'aw-tag' }, avatar(x.name, x.seat, 'sm'), h('b', { text: x.name })))] : []),
+      );
     };
   }
 
-  function renderDrinkChips(base: Drink | null, tax: Drink | null, isWater: boolean): HTMLElement {
-    if (isWater) {
-      return h('div', { class: 'ml-drinker-chips' }, drinkChip({ k: 'water' }));
-    }
-    if (base && tax && base.k === 'sip' && tax.k === 'sip') {
-      return h('div', { class: 'ml-drinker-chips' }, drinkChip({ k: 'sip', n: base.n + tax.n }));
-    }
+  // ---- reveal ---------------------------------------------------------------------------------
+
+  function buildAllIn(pub: MLPub): void {
+    const seat = tableSeat(pub);
+    const n = pub.voted.filter((v, i) => v && !pub.gone[i]).length;
+    show(
+      'vote sealed',
+      [categoryCard(pub)],
+      [h('div', { class: 'aw-sealed' }, ballotBox(true), h('p', { class: 'aw-big', text: `All ${n} votes are in` }), h('p', { text: 'Put the phone where everyone can see it.' }))],
+      [bigButton('Open the ballots', () => seat !== null && ctx.act({ t: 'open' }, seat), { variant: 'primary' })],
+    );
+    sounds.drop();
+    patch = () => {};
+  }
+
+  function tallyRow(seat: Seat, votes: number, fresh: boolean): HTMLElement {
     return h(
-      'div',
-      { class: 'ml-drinker-chips' },
-      base ? drinkChip(base) : null,
-      tax ? drinkChip(tax) : null,
+      'li',
+      { class: `aw-row${nameSize(nameOf(seat))}` },
+      avatar(nameOf(seat), seat, 'sm'),
+      h(
+        'span',
+        { class: 'aw-row-text' },
+        h('span', { class: 'aw-row-name', text: nameOf(seat) }),
+        h('span', { class: 'aw-pips', attrs: { 'aria-hidden': 'true' } }, ...Array.from({ length: votes }, (_, i) => h('i', { class: `on${fresh && i === votes - 1 ? ' new' : ''}` }))),
+      ),
+      h('b', { class: 'aw-row-count', text: String(votes) }),
     );
   }
 
-  function renderVotePhase(pub: MLPub, priv: MLPriv | null, viewer: Seat | null, canAct: boolean): void {
-    stopRevealTimer();
-    lastRevealKey = '';
-    waterSeats.clear();
-
-    const voteKey = `${pub.round}:${viewer ?? 'shared'}`;
-    if (voteKey !== lastVoteKey) {
-      lastVoteKey = voteKey;
-      draftVote = null;
-      ctx.sound('deal');
-    }
-
-    const roundText = pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-    scr.setHeader(roundText, pub.hotTake ? 'Hot take!' : 'Vote');
-    scr.countdown.sync(pub.timer, pub.limitMs);
-
-    const formatted = formatPrompt(pub);
-    cardWrap.classList.toggle('ml-hot', pub.hotTake);
-    cardView.set({
-      id: `v:${pub.round}:${pub.promptId ?? 'none'}`,
-      level: pub.promptLevel,
-      label: formatted.label,
-      text: formatted.text,
-      sub: formatted.sub,
-    });
-    scr.setPrompt(cardWrap);
-
-    const livePlayers: PlayerInfo[] = ctx.players.filter((p) => !pub.gone[p.seat]);
-    const options = playerOptions(livePlayers, () => true, (p) =>
-      viewer !== null && p.seat === viewer ? 'You (+1 sip tax)' : undefined,
-    );
-
-    const actingSeat = viewer;
-    const hasVoted = actingSeat !== null && !!pub.voted[actingSeat];
-    const canVote = canAct && actingSeat !== null && !hasVoted && !pub.gone[actingSeat];
-
-    const selected = hasVoted
-      ? priv
-        ? [priv.vote]
-        : []
-      : draftVote !== null && !pub.gone[draftVote]
-        ? [draftVote]
-        : [];
-
-    voteGrid.update({
-      options,
-      selected,
-      disabled: !canVote,
-    });
-
-    const bodyNodes: HTMLElement[] = [];
-
-    if (ctx.mode === 'pass' && actingSeat !== null) {
-      const voterBanner = h(
-        'div',
-        { class: 'ml-voter-banner' },
-        avatar(nameOf(actingSeat), actingSeat, 'sm'),
-        h('span', { class: 'ml-voter-text', text: `${nameOf(actingSeat)}'s vote` }),
-        h('span', { class: 'ml-voter-sub', text: 'Keep it secret!' }),
-      );
-      voterBanner.style.setProperty('--ink', seatColor(actingSeat));
-      bodyNodes.push(voterBanner);
-    }
-
-    bodyNodes.push(voteGrid.el);
-
-    const votedSeats = livePlayers.filter((p) => pub.voted[p.seat]);
-    if (ctx.mode === 'online') {
-      const progress = h(
-        'div',
-        { class: 'ml-progress' },
-        h('span', { text: `${votedSeats.length} / ${livePlayers.length} voted` }),
-        votedSeats.length > 0
-          ? h(
-              'div',
-              { class: 'ml-progress-avatars' },
-              ...votedSeats.map((p) => avatar(p.name, p.seat, 'sm')),
-            )
-          : null,
-      );
-      bodyNodes.push(progress);
-    }
-
-    scr.setBody(...bodyNodes);
-
-    const endBtn =
-      pub.rounds === 'endless' && ctx.requestEnd
-        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
-        : null;
-
-    if (canVote && actingSeat !== null) {
-      const isSelf = draftVote === actingSeat;
-      const btnText = draftVote === null
-        ? 'Pick a player to vote'
-        : isSelf
-          ? `Vote for yourself (+1 sip tax)`
-          : `Lock in vote for ${nameOf(draftVote)}`;
-      const lockBtn = bigButton(
-        btnText,
-        () => {
-          if (draftVote === null) return;
-          const target = draftVote;
-          draftVote = null;
-          ctx.sound('click');
-          ctx.act({ t: 'vote', target }, actingSeat);
-        },
-        { variant: 'primary', disabled: draftVote === null },
-      );
-      scr.setFooter(lockBtn, endBtn);
-    } else if (hasVoted) {
-      const waitingFor = livePlayers.filter((p) => !pub.voted[p.seat]).map((p) => p.name);
-      const waitMsg = waitingFor.length > 0 ? `Vote locked! Waiting for ${waitingFor.join(', ')}…` : 'All votes in!';
-      scr.setFooter(note(waitMsg, { pulse: true }), endBtn);
+  function buildCounting(pub: MLPub, r: RevealSummary): void {
+    const ballots = readingOrder(r);
+    const n = ballots.length;
+    const step = ballotMs(n);
+    // The last ballot stays in the envelope, so the count alone does not give the winner away.
+    const read = Math.max(0, n - 1);
+    const slot = h('div', { class: 'aw-slot' });
+    const line = h('p', { class: 'aw-line', attrs: { role: 'status' } });
+    const list = h('ol', { class: 'aw-list' });
+    const seat = tableSeat(pub);
+    show('reveal counting', [categoryCard(pub), slot, line], [list], [pass && seat !== null ? bigButton('Skip to the envelope', () => ctx.act({ t: 'open' }, seat), { variant: 'ghost' }) : null]);
+    const counts = new Map<Seat, number>();
+    let i = 0;
+    const count = (ballot: Ballot) => {
+      counts.set(ballot.target, (counts.get(ballot.target) ?? 0) + 1);
+      list.replaceChildren(...[...counts].map(([s, votes]) => tallyRow(s, votes, s === ballot.target)));
+    };
+    const toEnvelope = () => {
+      stopTimer();
+      envelope.el.classList.remove('open', 'all');
+      envelope.seal.textContent = '?';
+      slot.replaceChildren(envelope.el);
+      line.textContent = n === 0 ? 'Is there anything in here?' : n === 1 ? 'One vote, and it is in the envelope' : `${read} of ${n} read. The last vote is in the envelope`;
+      sounds.drumroll((step + DRUMROLL_MS) / 1000);
+    };
+    const next = () => {
+      const ballot = ballots[i];
+      if (i >= read || !ballot) return toEnvelope();
+      i++;
+      count(ballot);
+      slot.replaceChildren(h('div', { class: `aw-ballot${nameSize(nameOf(ballot.target))}` }, h('small', { text: `${nameOf(ballot.voter)} votes for` }), h('b', { text: nameOf(ballot.target) })));
+      line.textContent = `Vote ${i} of ${n}`;
+      sounds.ballot(i / n);
+    };
+    if (calm()) {
+      ballots.slice(0, read).forEach(count);
+      toEnvelope();
     } else {
-      scr.setFooter(note('Waiting for votes…', { pulse: true }), endBtn);
+      next();
+      if (n > 1) timer = setInterval(next, step);
     }
+    patch = () => {};
   }
 
-  function renderRevealPhase(pub: MLPub): void {
-    lastVoteKey = '';
-    draftVote = null;
-    const rev = pub.reveal;
-    const roundText = pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-    scr.setHeader(roundText, 'Reveal');
-    scr.countdown.sync(null, 0);
+  function drinkLine(r: RevealSummary): string {
+    const cast = r.counts.reduce((x, y) => x + y, 0);
+    const top = r.topSeats[0];
+    if (top === undefined) return 'Nobody voted, so nobody drinks';
+    const base = r.drinkers.find((d) => d.seat === top)?.base ?? null;
+    const drink = base ? drinkText(base) : '';
+    if (r.unanimous) return `Everyone agrees: ${drink}`;
+    const votes = r.counts[top] ?? 0;
+    return r.topSeats.length > 1 ? `${plural(votes, 'vote')} each: ${drink} each` : `${votes} of ${plural(cast, 'vote')}: ${drink}`;
+  }
 
-    const formatted = formatPrompt(pub);
-    cardWrap.classList.toggle('ml-hot', pub.hotTake);
-    cardView.set({
-      id: `r:${pub.round}:${pub.promptId ?? 'none'}`,
-      level: pub.promptLevel,
-      label: formatted.label,
-      text: formatted.text,
-      sub: pub.hotTake ? 'Hot take round — most votes still drinks!' : undefined,
-    });
-    scr.setPrompt(cardWrap);
-
-    if (!rev) {
-      scr.setBody(note('Tallying votes…', { pulse: true }));
-      scr.setFooter();
-      return;
+  function buildOpened(pub: MLPub, r: RevealSummary, animate: boolean): void {
+    const top = r.topSeats;
+    const slot = h('div', { class: 'aw-slot' }, envelope.el);
+    const list = h('ol', { class: 'aw-list' });
+    const you = h('p', { class: 'aw-you', attrs: { role: 'status' } });
+    const seat = tableSeat(pub);
+    const lastOne = pub.rounds !== 'endless' && pub.round >= pub.rounds;
+    const next = bigButton(
+      lastOne ? 'See the programme' : 'Next award',
+      () => {
+        if (seat === null) return;
+        sounds.cheers();
+        ctx.act({ t: 'next' }, seat);
+      },
+      { variant: 'primary' },
+    );
+    envelope.line.textContent = `${pub.hotTake ? 'LEAST' : 'Most'} likely to ${stem(pub.promptId)}`;
+    // Names stay in one piece; a tie breaks between them.
+    const names = top.length === 0 ? ['No votes'] : top.length > 4 ? [`${top.length}-way tie`] : top.map((s, i) => nameOf(s) + (i === top.length - 1 ? '' : i === top.length - 2 ? ' &' : ','));
+    envelope.name.replaceChildren(...names.flatMap((t, i) => [i ? ' ' : null, h('span', { text: t })]).filter((x): x is string | HTMLElement => x !== null));
+    envelope.seal.textContent = String(r.counts[top[0] ?? 0] ?? 0);
+    envelope.el.classList.toggle('all', r.unanimous);
+    show(
+      'reveal opened',
+      [slot, h('p', { class: 'aw-line strong', text: drinkLine(r) })],
+      [list],
+      [me !== null ? you : null, h('div', { class: 'aw-buttons' }, endButton(), next)],
+    );
+    fit.fit();
+    if (animate) {
+      if (!calm()) void envelope.el.offsetWidth; // start the opening from the closed envelope
+      if (top.length === 0) sounds.silence();
+      else if (r.unanimous) {
+        sounds.ovation();
+        burstConfetti(root, { colors: GOLDS, count: 60 });
+      } else sounds.award();
     }
+    envelope.el.classList.add('open');
 
-    const revealKey = `rev:${pub.round}`;
-    if (revealKey !== lastRevealKey) {
-      lastRevealKey = revealKey;
-      waterSeats.clear();
-      revealSteps = buildRevealSteps(rev.counts, rev.voters);
-      revealShown = 0;
-      stopRevealTimer();
-      if (revealSteps.length > 0) {
-        const stepMs = Math.max(220, Math.min(480, Math.floor(2600 / revealSteps.length)));
-        revealTimer = setInterval(() => {
-          revealShown++;
-          if (revealShown >= revealSteps.length) {
-            finishRevealNow(rev.unanimous);
-          } else {
-            ctx.sound('flip');
-            if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-          }
-        }, stepMs);
-      } else if (rev.unanimous) {
-        ctx.sound('win');
-        burstConfetti(scr.el);
+    const order = r.counts.map((_, i) => i).filter((i) => (r.counts[i] ?? 0) > 0).sort((x, y) => (r.counts[y] ?? 0) - (r.counts[x] ?? 0) || x - y);
+    const row = (p: MLPub, s: Seat): HTMLElement => {
+      const d: DrinkerBreakdown | undefined = p.gone[s] ? undefined : r.drinkers.find((x) => x.seat === s);
+      const wet = !!p.water[s];
+      const from = r.voters[s] ?? [];
+      const voters = from.length > 2 && r.unanimous ? ['everyone'] : from.map((v) => (v === s ? 'themselves' : nameOf(v)));
+      const can = !!d && ctx.localSeats.includes(s);
+      const water = can
+        ? h('button', {
+            class: `aw-water${wet ? ' on' : ''}`,
+            text: '💧',
+            attrs: { type: 'button', 'data-k': String(s), 'aria-pressed': String(wet), 'aria-label': `${nameOf(s)}: water instead`, title: 'Water instead' },
+            on: { click: () => ctx.act({ t: 'water', on: !wet }, s) },
+          })
+        : null;
+      return h(
+        'li',
+        { class: `aw-row full${top.includes(s) ? ' top' : ''}` },
+        avatar(nameOf(s), s, 'sm'),
+        h(
+          'span',
+          { class: 'aw-row-text' },
+          h('span', { class: 'aw-row-name', text: nameOf(s) }),
+          h('small', { text: `${plural(r.counts[s] ?? 0, 'vote')} from ${joinNames(voters)}${d?.tax ? ` (+${drinkText(d.tax)})` : ''}` }),
+        ),
+        d ? h('span', { class: `aw-drink${wet ? ' wet' : ''}`, text: wet ? 'Water' : cap(drinksText(d.base, d.tax)) }) : null,
+        water,
+      );
+    };
+    patch = (p) => {
+      next.disabled = p.stage !== 'ready' || seat === null;
+      const focus = document.activeElement?.getAttribute('data-k');
+      list.replaceChildren(...order.map((s) => row(p, s)));
+      if (focus) list.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
+      if (me !== null) {
+        const mine = r.drinkers.find((d) => d.seat === me);
+        you.textContent = !mine ? 'You are safe this time' : p.water[me] ? 'You drink water' : `You drink ${drinksText(mine.base, mine.tax)}`;
+        you.classList.toggle('drink', !!mine);
       }
-    }
-
-    const doneRevealing = revealShown >= revealSteps.length;
-    const partialReveal: Record<number, Seat[]> = {};
-    for (let i = 0; i < pub.n; i++) partialReveal[i] = [];
-    for (let k = 0; k < Math.min(revealShown, revealSteps.length); k++) {
-      const step = revealSteps[k]!;
-      partialReveal[step.target]!.push(step.voter);
-    }
-
-    const shownPlayers = ctx.players.filter((p) => !pub.gone[p.seat] || (partialReveal[p.seat]?.length ?? 0) > 0);
-    voteGrid.update({
-      options: playerOptions(shownPlayers),
-      selected: [],
-      disabled: true,
-      reveal: partialReveal,
-      highlight: doneRevealing ? rev.topSeats : [],
-    });
-
-    const bodyNodes: HTMLElement[] = [voteGrid.el];
-
-    if (!doneRevealing) {
-      bodyNodes.unshift(note(`Revealing votes… (${revealShown} / ${revealSteps.length})`, { pulse: true }));
-      scr.setBody(...bodyNodes);
-      scr.setFooter(
-        bigButton('Show all votes', () => finishRevealNow(rev.unanimous), { variant: 'ghost' }),
-      );
-      return;
-    }
-
-    if (rev.unanimous) {
-      bodyNodes.push(
-        h('div', {
-          class: 'ml-unanimous',
-          text: `🔥 UNANIMOUS! ${rev.topSeats.map(nameOf).join(' & ')}`,
-        }),
-      );
-    }
-
-    if (rev.drinkers.length === 0) {
-      bodyNodes.push(note('No votes cast — everyone stays dry this round!'));
-    } else {
-      const canToggleWater = ctx.localSeats.length > 0;
-      const rows = rev.drinkers.map((d) => {
-        const isWater = waterSeats.has(d.seat);
-        const votesGot = rev.counts[d.seat] ?? 0;
-        const reasonParts: string[] = [];
-        if (d.base) {
-          reasonParts.push(rev.unanimous ? 'Unanimous!' : `${votesGot} ${votesGot === 1 ? 'vote' : 'votes'}`);
-        }
-        if (d.tax) {
-          reasonParts.push('Self-aware tax (+1)');
-        }
-        const swapBtn = h('button', {
-          class: `btn tiny dk-water-btn${isWater ? ' on' : ''}`,
-          text: isWater ? '💧 Water' : '💧 water instead',
-          attrs: { type: 'button', 'aria-pressed': String(isWater) },
-          on: {
-            click: () => {
-              if (waterSeats.has(d.seat)) waterSeats.delete(d.seat);
-              else waterSeats.add(d.seat);
-              if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-            },
-          },
-        });
-        swapBtn.disabled = !canToggleWater;
-        const row = h(
-          'div',
-          { class: `dk-who-row${isWater ? ' water' : ''}` },
-          avatar(nameOf(d.seat), d.seat, 'md'),
-          h(
-            'div',
-            { class: 'ml-drinker-info' },
-            h('span', { class: 'dk-who-name', text: nameOf(d.seat) }),
-            h('span', { class: 'ml-drinker-reason', text: reasonParts.join(' · ') }),
-          ),
-          renderDrinkChips(d.base, d.tax, isWater),
-          swapBtn,
-        );
-        row.style.setProperty('--ink', seatColor(d.seat));
-        return row;
-      });
-      bodyNodes.push(h('div', { class: 'ml-drinkers' }, ...rows));
-    }
-
-    scr.setBody(...bodyNodes);
-
-    const canAdvance = ctx.localSeats.some((s) => !pub.gone[s]);
-    const isFinalRound = pub.rounds !== 'endless' && pub.round >= pub.rounds;
-    const nextLabel = isFinalRound ? 'Cheers! See final awards 🍻' : 'Cheers! Next round 🍻';
-    const nextSeat = ctx.localSeats.find((s) => !pub.gone[s]) ?? anyLocalSeat();
-    const endBtn =
-      pub.rounds === 'endless' && canAdvance && ctx.requestEnd
-        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
-        : null;
-
-    scr.setFooter(
-      canAdvance
-        ? bigButton(
-            nextLabel,
-            () => {
-              ctx.sound('chips');
-              ctx.act({ t: 'next', water: [...waterSeats].sort((a, b) => a - b) }, nextSeat);
-            },
-            { variant: 'primary' },
-          )
-        : note('Waiting to continue…', { pulse: true }),
-      endBtn,
-    );
+    };
   }
 
-  function renderOverPhase(pub: MLPub): void {
-    stopRevealTimer();
-    scr.countdown.sync(null, 0);
-    const awards = computeAwards(pub);
-
-    const topNames = awards.mostLikely.map(nameOf);
-    const mysteryNames = awards.mystery.map(nameOf);
-
-    const summaryLine =
-      awards.mostLikely.length > 0
-        ? `Most likely to everything: ${topNames.join(' & ')}`
-        : 'No votes cast this match!';
-
-    scr.setHeader('Game over', 'Awards');
-    scr.setPrompt(promptCard('Most Likely To', summaryLine, { sub: `${pub.round} rounds played`, tone: 'good' }));
-
-    const awardCards: HTMLElement[] = [];
-    if (awards.mostLikely.length > 0) {
-      awardCards.push(
-        h(
-          'div',
-          { class: 'ml-award-card top' },
-          h('div', { class: 'ml-award-title', text: '🏆 Most likely to everything' }),
-          h(
-            'div',
-            { class: 'ml-award-winners' },
-            ...awards.mostLikely.map((s) => avatar(nameOf(s), s, 'md')),
-            h('span', { class: 'ml-award-name', text: topNames.join(' & ') }),
-          ),
-          h('div', {
-            class: 'ml-award-stat',
-            text: `${awards.maxVotes} total ${awards.maxVotes === 1 ? 'vote' : 'votes'} received`,
-          }),
-        ),
-      );
-    }
-    if (awards.mystery.length > 0) {
-      awardCards.push(
-        h(
-          'div',
-          { class: 'ml-award-card mystery' },
-          h('div', { class: 'ml-award-title', text: '🕵️ Mystery' }),
-          h(
-            'div',
-            { class: 'ml-award-winners' },
-            ...awards.mystery.map((s) => avatar(nameOf(s), s, 'md')),
-            h('span', { class: 'ml-award-name', text: mysteryNames.join(' & ') }),
-          ),
-          h('div', {
-            class: 'ml-award-stat',
-            text: `Fewest votes: ${awards.minVotes} ${awards.minVotes === 1 ? 'vote' : 'votes'}`,
-          }),
-        ),
-      );
-    }
-
-    scr.setBody(
-      awardCards.length > 0 ? h('div', { class: 'ml-awards' }, ...awardCards) : null,
-      scoreboard(ctx.players, pub.scores, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }),
+  function buildOver(pub: MLPub): void {
+    const top = stars(pub);
+    show(
+      'over',
+      [
+        h('p', { class: 'aw-line', text: top.length ? (top.length > 1 ? 'Stars of the night' : 'Star of the night') : 'The show is over' }),
+        h('p', { class: 'aw-big', text: top.length > 2 ? `${top.length} players tied` : top.length ? joinNames(top.map(nameOf)) : 'No awards tonight' }),
+      ],
+      [renderResults({ pub, players: ctx.players, localSeats: ctx.localSeats })],
+      [],
     );
-    scr.setFooter();
+    patch = () => {};
   }
 
-  function render(view: MLView, viewer: Seat | null, canAct: boolean): void {
+  // ---- update ---------------------------------------------------------------------------------
+
+  function render(view: MLView, viewer: Seat | null): void {
     const { pub, priv } = view;
-    if (pub.phase === 'over') {
-      renderOverPhase(pub);
-      return;
+    const picking = pub.phase === 'vote' && viewer !== null && !pub.voted[viewer] && !pub.gone[viewer];
+    const step =
+      pub.phase === 'over'
+        ? 'over'
+        : pub.phase === 'reveal'
+          ? pub.stage === 'ready'
+            ? 'opened'
+            : pub.stage!
+          : `${picking ? 'pick' : 'wait'}:${viewer}:${pub.recast}:${pub.timer}`;
+    const k = `${pub.round}:${step}`;
+    if (k !== key) {
+      const before = key;
+      key = k;
+      stopTimer();
+      if (pub.phase === 'over') buildOver(pub);
+      else if (picking) buildPick(pub, priv, viewer);
+      else if (pub.phase === 'vote') buildSealed(pub, priv, viewer, before.startsWith(`${pub.round}:pick`));
+      else if (pub.stage === 'sealed' || !pub.reveal) buildAllIn(pub);
+      else if (pub.stage === 'counting') buildCounting(pub, pub.reveal);
+      else buildOpened(pub, pub.reveal, before === `${pub.round}:counting`);
     }
-    if (pub.phase === 'vote') {
-      renderVotePhase(pub, priv, viewer, canAct);
-      return;
-    }
-    renderRevealPhase(pub);
+    // On one phone a voter's screen is private: only the shared screens have the level control.
+    const alone = pass && pub.phase === 'vote';
+    level.el.hidden = alone || pub.phase === 'over';
+    level.set(pub.level, pub.maxLevel, tableSeat(pub) !== null);
+    who.hidden = !alone;
+    who.textContent = alone && viewer !== null ? `${nameOf(viewer)}, your secret vote` : '';
+    head.hidden = pub.phase === 'over' || pub.stage === 'counting';
+    countdown.sync(pub.timer, pub.limitMs);
+    patch(pub, priv);
   }
 
   return {
-    update(view, viewer, canAct) {
-      lastView = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(view, viewer) {
+      last = { view, viewer };
+      render(view, viewer);
     },
     destroy() {
-      stopRevealTimer();
-      scr.destroy();
+      stopTimer();
+      fit.destroy();
+      countdown.destroy();
+      root.remove();
     },
   };
 }
