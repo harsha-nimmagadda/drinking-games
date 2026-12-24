@@ -91,7 +91,7 @@ export const BOTTLE_PROMPTS: readonly BottlePrompt[] = [
   { id: 'b4-kiss-1', level: 4, kind: 'both', bothOnRefuse: true, text: 'Kiss the spinner! {b}, kiss {a} (consensually!) or both of you drink {drink}.', drink: sip(4), tags: ['kissing'] },
   { id: 'b4-kiss-2', level: 4, kind: 'both', bothOnRefuse: true, text: 'Seven-second kiss between {b} and {a} (if both are down) — or both drink {drink}!', drink: sip(5), tags: ['kissing', 'sexual'] },
   { id: 'b4-kiss-3', level: 4, kind: 'dare', text: 'Dare or drink, {b}: give {a} a slow kiss on the neck or cheek (if they want it), or drink {drink}.', drink: sip(4), tags: ['kissing', 'touching'] },
-  { id: 'b4-kiss-4', level: 4, kind: 'both', bothOnRefuse: true, text: 'Lock eyes and share a quick lip kiss with {a} (with consent), or both drink {drink}!', drink: sip(4), tags: ['kissing'] },
+  { id: 'b4-kiss-4', level: 4, kind: 'both', bothOnRefuse: true, text: 'Lock eyes and share a quick lip kiss, {b} and {a} (with consent), or both drink {drink}!', drink: sip(4), tags: ['kissing'] },
   { id: 'b4-strip-1', level: 4, kind: 'dare', text: 'Dare or drink, {b}: take off one item of clothing (down to underwear max), or drink {drink}.', drink: sip(4), tags: ['stripping'] },
   { id: 'b4-strip-2', level: 4, kind: 'both', bothOnRefuse: true, text: '{b} and {a}: each lose one outer layer of clothing (underwear max) — or both drink {drink}!', drink: sip(4), tags: ['stripping'] },
   { id: 'b4-touch-1', level: 4, kind: 'dare', text: 'Dare or drink, {b}: give {a} a 15-second playful lap dance (consensual!), or drink {drink}.', drink: sip(4), tags: ['touching', 'sexual'] },

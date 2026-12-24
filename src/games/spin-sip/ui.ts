@@ -1,865 +1,528 @@
-import {
-  DrinkCard,
-  drinkText,
-  fill,
-  levelBadge,
-  seatPicker,
-  WhoDrinks,
-  type Drink,
-} from '../../drink';
-import {
-  avatar,
-  bigButton,
-  buttonRow,
-  injectStyle,
-  note,
-  PartyScreen,
-  promptCard,
-  scoreboard,
-} from '../../party/kit';
-import { sfx } from '../../shell/sfx';
-import { h, svgEl, svgFragment } from '../../ui/dom';
+/** The stall: a sign (whose turn, what just happened), the attraction, and a card that slides up over it. */
+import { drinkText, fill, LEVELS, type Drink } from '../../drink';
+import { avatar } from '../../party/avatar';
+import { seatColor } from '../../party/colors';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { BOTTLE_BY_ID } from './bottle';
+import { at, barrelTop, bottle, Bulbs, glass, ring, RIM_BULBS, SHELF_BULBS, svg, WHEEL_BOX, wheelFace, wheelFrame, wheelMark, wheelPointer } from './art';
 import {
+  bottleOf,
+  canPick,
+  decider,
+  drinkersOf,
+  isChallenge,
+  LIFT_MS,
   liveSeatsList,
   neighbourSeat,
-  wheelDrinkers,
+  rouletteLoadedDrink,
+  rouletteSafeDrink,
+  spinMs,
+  wedgeOf,
   type GlassState,
   type SpinAction,
   type SpinPriv,
   type SpinPub,
   type SpinSettings,
-  type SpinView,
 } from './engine';
+import { lastLine } from './prizes';
+import { renderResults } from './results';
+import { sounds } from './sounds';
+import { calm, Spinner } from './spinner';
 import { WEDGE_BY_ID } from './wedges';
 
-const WEDGE_COLORS = [
-  '#ffb627',
-  '#ff2e93',
-  '#4fd1c5',
-  '#b8ff3c',
-  '#ff5a36',
-  '#a98bff',
-  '#ffd23f',
-  '#4fa3ff',
-  '#3dffb0',
-  '#ff7aa2',
-  '#ff8a3d',
-  '#7ae7ff',
-];
+/** Darkness between the lights going out and the bell, and between the bell and the card. */
+const DARK_MS = 900;
+const BELL_MS = 650;
+/** One phone: the next player cannot pick by accident while the last glass is still being put down. */
+const LOCK_MS = 700;
+/** Look where it stopped before the card slides over it. */
+const BEAT_MS = 650;
 
-const SPIN_DURATION_MS = 3000;
-
-const CSS = `
-.spin .spin-turn {
-  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
-  padding: 10px 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--border-soft);
-}
-.spin .spin-turn-name { font-family: var(--font-display); font-size: 1.25rem; font-weight: 900; color: var(--text); }
-.spin .spin-turn-sub { font-size: .88rem; color: var(--dim); font-weight: 700; }
-.spin .spin-dbl-pill {
-  padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 900;
-  background: rgba(255, 46, 147, .22); color: #ff92c7; border: 1.5px solid rgba(255, 46, 147, .6);
-}
-.spin .spin-lvl-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border-soft);
-}
-.spin .spin-lvl-info { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 700; color: var(--dim); }
-.spin .spin-lvl-btns { display: flex; gap: 6px; }
-
-/* ---- wheel ---- */
-.spin .spin-wheel-stage {
-  position: relative; width: min(86vw, 332px); aspect-ratio: 1; margin: 4px auto;
-  display: flex; align-items: center; justify-content: center;
-}
-.spin .spin-pointer {
-  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
-  width: 28px; height: 28px; z-index: 3; pointer-events: none;
-  filter: drop-shadow(0 3px 4px rgba(0,0,0,.65));
-}
-.spin .spin-wheel-rot {
-  width: 100%; height: 100%; border-radius: 50%;
-  transition: transform 3s cubic-bezier(.08, .86, .18, 1);
-  will-change: transform;
-  filter: drop-shadow(0 10px 24px rgba(4, 2, 10, .65));
-}
-.spin .spin-wheel-rot.instant { transition: none; }
-.spin .spin-wheel-svg { width: 100%; height: 100%; display: block; }
-.spin .spin-wedge-lbl {
-  font-family: var(--font-display); font-size: 11.5px; font-weight: 900;
-  fill: #120d1c; pointer-events: none; user-select: none;
-}
-
-/* ---- bottle ---- */
-.spin .spin-bottle-stage {
-  position: relative; width: min(88vw, 344px); aspect-ratio: 1; margin: 6px auto;
-  border-radius: 50%; background: radial-gradient(circle, rgba(255,182,39,.09) 0%, rgba(29,22,44,.65) 62%, transparent 74%);
-}
-.spin .spin-ring-seat {
-  position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  transform: translate(-50%, -50%); pointer-events: none; max-width: 74px;
-}
-.spin .spin-ring-seat .avatar { transition: transform .2s, box-shadow .2s; }
-.spin .spin-ring-seat.actor .avatar { box-shadow: 0 0 0 3px var(--accent), 0 0 14px rgba(255,182,39,.6); transform: scale(1.08); }
-.spin .spin-ring-seat.target .avatar { box-shadow: 0 0 0 3px var(--pink), 0 0 18px rgba(255,46,147,.8); transform: scale(1.18); }
-.spin .spin-ring-name {
-  font-size: 12px; font-weight: 800; line-height: 1.1; color: var(--text);
-  background: rgba(13, 11, 20, .82); padding: 1px 6px; border-radius: 999px;
-  max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border: 1px solid var(--border-soft);
-}
-.spin .spin-ring-seat.target .spin-ring-name { border-color: var(--pink); color: #ffd4ea; }
-.spin .spin-bottle-rot {
-  position: absolute; left: 50%; top: 50%; width: 34%; height: 34%;
-  margin-left: -17%; margin-top: -17%;
-  transition: transform 3s cubic-bezier(.08, .86, .18, 1);
-  will-change: transform; pointer-events: none;
-}
-.spin .spin-bottle-rot.instant { transition: none; }
-.spin .spin-bottle-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
-
-/* ---- roulette ---- */
-.spin .spin-roulette-stage {
-  position: relative; width: min(86vw, 316px); aspect-ratio: 1; margin: 4px auto;
-  border-radius: 50%; background: radial-gradient(circle, rgba(255,90,54,.09) 0%, rgba(29,22,44,.55) 66%, transparent 74%);
-}
-.spin .spin-roulette-center {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  pointer-events: none; width: 112px;
-}
-.spin .spin-roulette-count { font-family: var(--font-display); font-size: 1.15rem; font-weight: 900; color: var(--accent); }
-.spin .spin-roulette-sub { font-size: 12px; font-weight: 700; color: var(--dim); }
-.spin .spin-glass-btn {
-  position: absolute; width: 72px; height: 78px; transform: translate(-50%, -50%);
-  border-radius: 18px; border: 2px solid var(--border); background: var(--panel);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  padding: 4px; box-shadow: 0 5px 14px rgba(4, 2, 10, .55);
-  transition: transform .12s, border-color .15s, background .15s, opacity .15s;
-}
-.spin .spin-glass-btn:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.07); border-color: var(--accent); background: var(--panel-2); }
-.spin .spin-glass-btn:active:not(:disabled) { transform: translate(-50%, -50%) scale(.96); }
-.spin .spin-glass-btn.safe { opacity: .55; border-color: rgba(61, 220, 132, .5); background: rgba(61, 220, 132, .08); }
-.spin .spin-glass-btn.loaded {
-  border-color: var(--pink); background: rgba(255, 46, 147, .22);
-  transform: translate(-50%, -50%) scale(1.12);
-  box-shadow: 0 0 22px rgba(255, 46, 147, .65);
-}
-.spin .spin-glass-svg { width: 38px; height: 38px; display: block; }
-.spin .spin-glass-lbl { font-size: 12px; font-weight: 800; line-height: 1; }
-.spin .spin-water-toggle { display: flex; justify-content: center; margin-top: 2px; }
-.spin .spin-water-toggle .btn.on { border-color: var(--lvl-1); background: rgba(79, 209, 197, .2); color: var(--lvl-1); }
-.spin .spin-roulette-banner {
-  text-align: center; padding: 8px 14px; border-radius: 14px; font-size: .95rem; font-weight: 800;
-  background: rgba(61, 220, 132, .12); border: 1.5px solid rgba(61, 220, 132, .4); color: #b6f7d2;
-}
-.spin .spin-pick-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-`;
-
-function polarPoint(degFromTop: number, r: number): [number, number] {
-  const rad = ((degFromTop - 90) * Math.PI) / 180;
-  return [r * Math.cos(rad), r * Math.sin(rad)];
-}
-
-function wedgePath(centerDeg: number, halfSpan: number, r: number): string {
-  const [x1, y1] = polarPoint(centerDeg - halfSpan, r);
-  const [x2, y2] = polarPoint(centerDeg + halfSpan, r);
-  return `M 0 0 L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
-}
-
-function truncateLabel(s: string, max = 13): string {
-  const cps = Array.from(s);
-  return cps.length <= max ? s : cps.slice(0, max - 1).join('') + '…';
-}
-
-function playRouletteTension(safeCount: number): void {
-  sfx.play('chip');
-  if (sfx.muted || !sfx.synth.ready) return;
-  const baseFreq = 260 + safeCount * 95;
-  sfx.synth.tone({ freq: baseFreq, to: baseFreq + 40, dur: 0.11, type: 'triangle', gain: 0.16 });
-  if (safeCount >= 3) {
-    // Heartbeat double-pulse as remaining glasses shrink
-    sfx.synth.tone({ freq: baseFreq + 120, dur: 0.08, type: 'sine', gain: 0.14, at: 0.13 });
-  }
-  if (safeCount >= 5) {
-    sfx.synth.tone({ freq: baseFreq + 220, dur: 0.1, type: 'triangle', gain: 0.16, at: 0.24 });
+/** A short buzz where the phone can, and only once somebody has touched the page (browsers log an error before that). */
+function buzz(ms: number): void {
+  if (!navigator.userActivation?.hasBeenActive) return;
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* not supported */
   }
 }
 
-function createBottleSvg(): SVGSVGElement {
-  return svgEl(
-    'svg',
-    { class: 'spin-bottle-svg', viewBox: '0 0 100 100', 'aria-hidden': 'true' },
-    ...svgFragment(`
-      <path d="M43 8 H57 V24 L67 38 V86 A7 7 0 0 1 60 93 H40 A7 7 0 0 1 33 86 V38 L43 24 Z" fill="#3ddc84" stroke="#120d1c" stroke-width="4" stroke-linejoin="round"/>
-      <rect x="42" y="5" width="16" height="7" rx="2.5" fill="#ffb627" stroke="#120d1c" stroke-width="3.2"/>
-      <rect x="37" y="47" width="26" height="24" rx="4" fill="#fff8e7" stroke="#120d1c" stroke-width="3"/>
-      <polygon points="50,51 53,58 60,59 54,64 56,70 50,67 44,70 46,64 40,59 47,58" fill="#ff2e93"/>
-      <path d="M39 39 L44 26" stroke="rgba(255,255,255,0.45)" stroke-width="3" stroke-linecap="round"/>
-    `),
-  );
-}
+const BOTTLE_TITLE = { drink: 'Bottoms up', truth: 'Truth or drink', dare: 'Dare or drink', both: 'You two' } as const;
 
-function createShotGlassSvg(state: GlassState): SVGSVGElement {
-  const fill = state === 'loaded' ? '#ff2e93' : state === 'safe' ? '#3ddc84' : '#ffb627';
-  const liquid = state === 'safe' ? 'none' : fill;
-  return svgEl(
-    'svg',
-    { class: 'spin-glass-svg', viewBox: '0 0 60 60', 'aria-hidden': 'true' },
-    ...svgFragment(`
-      <polygon points="12,10 48,10 42,52 18,52" fill="#1d162c" stroke="#120d1c" stroke-width="3.5" stroke-linejoin="round"/>
-      ${liquid !== 'none' ? `<polygon points="15,22 45,22 41,49 19,49" fill="${liquid}" opacity="0.9"/>` : ''}
-      <polygon points="12,10 48,10 42,52 18,52" fill="none" stroke="#faf7f0" stroke-width="2" stroke-linejoin="round" opacity="0.75"/>
-      ${state === 'closed' ? '<text x="30" y="42" text-anchor="middle" font-size="18" font-weight="900" fill="#120d1c">?</text>' : ''}
-    `),
-  );
-}
+/** A word this long only fits a small button in smaller type. */
+const longName = (name: string): string => (name.split(' ').some((w) => w.length > 9) ? 'long' : '');
 
 export function createUI(ctx: UICtx<SpinAction, SpinSettings>): GameUI<SpinPub, SpinPriv> {
-  injectStyle('spin-sip', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'spin' });
-  const cardView = new DrinkCard();
-  const whoDrinks = new WhoDrinks();
   const names = ctx.players.map((p) => p.name);
-  const nameOf = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
+  const nameOf = (s: Seat): string => names[s] ?? `Player ${s + 1}`;
+  const solo = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
+  const isLocal = (s: Seat | null): boolean => s !== null && ctx.localSeats.includes(s);
+  const mode = ctx.settings.mode;
 
-  // Persistent Wheel DOM
-  const wheelRot = h('div', { class: 'spin-wheel-rot instant' });
-  const wheelSvg = svgEl('svg', { class: 'spin-wheel-svg', viewBox: '-160 -160 320 320', 'aria-hidden': 'true' });
-  wheelRot.append(wheelSvg);
-  const pointerSvg = svgEl(
-    'svg',
-    { class: 'spin-pointer', viewBox: '0 0 40 40', 'aria-hidden': 'true' },
-    ...svgFragment('<polygon points="20,36 4,6 36,6" fill="#b8ff3c" stroke="#120d1c" stroke-width="4" stroke-linejoin="round"/>'),
-  );
-  const wheelStage = h('div', { class: 'spin-wheel-stage' }, pointerSvg, wheelRot);
+  // ---- fixed parts ----
+  const signFace = h('div', { class: 'ss-sign-face' });
+  const signMain = h('b');
+  const signSub = h('span');
+  const sign = h('div', { class: 'ss-sign', attrs: { 'aria-live': 'polite' } }, signFace, h('div', { class: 'ss-sign-text' }, signMain, signSub));
+  const twice = h('div', { class: 'ss-twice', attrs: { hidden: '' } }, h('b', { text: '×2' }), h('span', { text: 'next drink' }));
+  const stage = h('div', { class: `ss-stage at-${mode}` });
+  const foot = h('div', { class: 'ss-foot' });
+  const tools = h('div', { class: 'ss-tools' });
+  const board = h('div', { class: 'ss-closed', attrs: { hidden: '' } });
+  const sheet = h('section', { class: 'ss-sheet', attrs: { hidden: '' } });
+  const root = h('div', { class: 'ss' }, sign, stage, board, foot, tools, sheet);
+  ctx.mount.replaceChildren(root);
 
-  // Persistent Bottle DOM
-  const bottleRot = h('div', { class: 'spin-bottle-rot instant' }, createBottleSvg());
-  const bottleSeatsLayer = h('div', { class: 'spin-bottle-seats' });
-  const bottleStage = h('div', { class: 'spin-bottle-stage' }, bottleSeatsLayer, bottleRot);
+  // ---- state of this screen only ----
+  let pub: SpinPub | null = null;
+  let seenSpin = -1;
+  let lastTurn = -1;
+  let waterNext = false;
+  let weak = false;
+  let locked = false;
+  /** Loaded glass: 'dark' while the lights are out, 'bell' until the card comes up. */
+  let drama: 'dark' | 'bell' | null = null;
+  let beat = false;
+  let faceKey = '';
+  let ringSeats: Seat[] = [];
+  let sheetSig = '';
+  let footSig = '';
+  let shelfSig = '';
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (ms: number, fn: () => void): void => {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, ms);
+    timers.add(id);
+  };
 
-  // Animation & local UI state
-  let currentAngle = 0;
-  let lastSpinSeq = 0;
-  let spinning = false;
-  let spinDone = false;
-  let spinTimer: ReturnType<typeof setTimeout> | null = null;
-  let tickTimers: ReturnType<typeof setTimeout>[] = [];
-  let lastWheelKey = '';
-  let lastCardKey = '';
-  let lastRouletteTurn = 0;
-  let lastRoulettePhase: string = '';
-  let rouletteWater = false;
-  let lastView: { view: SpinView; viewer: Seat | null; canAct: boolean } | null = null;
+  // ---- attractions ----
+  const rotor = h('div', { class: 'ss-rotor' });
+  const face = svg('ss-face', WHEEL_BOX, '');
+  const faceSvg = face.firstElementChild!;
+  const mark = svg('ss-mark', WHEEL_BOX, '');
+  const markSvg = mark.firstElementChild!;
+  const pointer = wheelPointer();
+  const lid = svg('ss-ring', WHEEL_BOX, '');
+  const lidSvg = lid.firstElementChild!;
+  const shelf = h('div', { class: 'ss-shelf' });
+  const night = h('div', { class: 'ss-night', attrs: { 'aria-hidden': 'true' } });
+  let bulbs: Bulbs;
+  let spinner: Spinner | null = null;
 
-  const actAs = (a: SpinAction, seat: Seat) => ctx.act(a, seat);
-  const anyLocalSeat = (): Seat => ctx.localSeats[0] ?? 0;
+  if (mode === 'roulette') {
+    bulbs = new Bulbs('shelf', '0 0 360 34', SHELF_BULBS, 6);
+    stage.append(h('div', { class: 'ss-cabinet' }, bulbs.el, shelf), night);
+  } else {
+    const wheel = mode === 'wheel';
+    bulbs = new Bulbs('rim', WHEEL_BOX, wheel ? RIM_BULBS : Array.from({ length: 24 }, (_, i) => at(i * 15 + 7.5, 161)), 6);
+    rotor.append(...(wheel ? [face, mark] : [bottle()]));
+    const disc = h('div', { class: 'ss-disc' }, wheel ? wheelFrame() : barrelTop(), bulbs.el, ...(wheel ? [rotor, pointer] : [lid, rotor]));
+    stage.append(disc);
+    spinner = new Spinner({
+      el: rotor,
+      area: disc,
+      step: 30,
+      offset: wheel ? 15 : 0,
+      flapper: wheel ? pointer : undefined,
+      onClick: (slow) => (wheel ? sounds.peg(slow) : sounds.roll(slow)),
+      onFlick: (flick) => go(flick),
+      onWeak: () => {
+        weak = true;
+        paint();
+      },
+    });
+  }
+  stage.append(twice);
+  // Names on the barrel are measured: do it again once the font is there.
+  void document.fonts?.ready.then(() => {
+    if (pub && mode === 'bottle') paintRing(pub);
+  });
 
-  function clearAnimTimers(): void {
-    if (spinTimer) {
-      clearTimeout(spinTimer);
-      spinTimer = null;
+  const act = (a: SpinAction, seat: Seat): void => ctx.act(a, seat);
+
+  function go(flick?: number): void {
+    if (!pub || pub.phase !== 'ready' || !isLocal(pub.actor)) return;
+    sounds.whoosh(Math.abs(flick ?? 0.4));
+    act(flick === undefined ? { t: 'spin' } : { t: 'spin', flick }, pub.actor);
+  }
+
+  /** Where the drawn piece stops: the host's wedge under the pointer, or the bottle's neck at the host's player. */
+  function restAngle(p: SpinPub): number {
+    if (mode === 'wheel') return -(p.landedIndex ?? 0) * 30 + p.spinJitter;
+    return p.target === null ? 0 : (Math.max(0, ringSeats.indexOf(p.target)) * 360) / Math.max(1, ringSeats.length);
+  }
+
+  // ---- things that happen once ----
+
+  function onSpin(p: SpinPub): void {
+    if (p.phase !== 'spinning') {
+      // Joined late (or a slept phone): just show where it stopped.
+      if (p.phase === 'resolve') spinner?.rest(restAngle(p));
+      return;
     }
-    for (const t of tickTimers) clearTimeout(t);
-    tickTimers = [];
-  }
-
-  function scheduleSpinTicks(): void {
-    // Decelerating tick sounds across ~2.85 s
-    const offsets = [
-      80, 170, 270, 380, 500, 630, 770, 920, 1080, 1260, 1460, 1680, 1930, 2210, 2530, 2860,
-    ];
-    for (const ms of offsets) {
-      tickTimers.push(setTimeout(() => ctx.sound('tick'), ms));
+    if (mode === 'roulette') {
+      sounds.lift();
+      if (calm()) {
+        if (ctx.mode === 'pass') later(200, () => settled());
+        return;
+      }
+      bulbs.chase(LIFT_MS, 110);
+      shelf.children[p.picked ?? 0]?.firstElementChild?.animate(
+        [{ transform: 'none' }, { transform: 'translateY(-16%)', offset: 0.18 }, { transform: 'translateY(-16%) rotate(-7deg)', offset: 0.36 }, { transform: 'translateY(-16%) rotate(7deg)', offset: 0.54 }, { transform: 'translateY(-16%) rotate(-7deg)', offset: 0.72 }, { transform: 'translateY(-16%)' }],
+        { duration: LIFT_MS + 250, easing: 'ease-in-out', fill: 'none' },
+      );
+      return;
     }
+    if (!calm()) bulbs.chase(spinMs(p.flick), 180);
+    spinner!.spin(restAngle(p), p.flick, () => {
+      const kind = pub ? wedgeOf(pub)?.kind : undefined;
+      if (kind === 'safe' || kind === 'double') sounds.lucky();
+      else sounds.land();
+      if (!calm()) bulbs.chase(900, 90);
+      buzz(40);
+      beat = true;
+      later(BEAT_MS, () => {
+        beat = false;
+        paint();
+      });
+      if (ctx.mode === 'pass') settled();
+      paint();
+    });
   }
 
-  function startSpinAnimation(el: HTMLElement, targetDeg: number): void {
-    clearAnimTimers();
-    spinning = true;
-    spinDone = false;
-    const targetMod = ((targetDeg % 360) + 360) % 360;
-    const curMod = ((currentAngle % 360) + 360) % 360;
-    let delta = targetMod - curMod;
-    if (delta <= 0) delta += 360;
-    currentAngle += 5 * 360 + delta;
-    el.classList.remove('instant');
-    el.style.transform = `rotate(${currentAngle}deg)`;
-    scheduleSpinTicks();
-    spinTimer = setTimeout(() => {
-      spinning = false;
-      spinDone = true;
-      ctx.sound('claim');
-      if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-    }, SPIN_DURATION_MS);
+  function settled(): void {
+    if (pub?.phase === 'spinning') act({ t: 'settled' }, pub.actor);
   }
 
-  function syncWheelGraphic(wedgeIds: string[]): void {
-    const key = wedgeIds.join(',');
-    if (key === lastWheelKey) return;
-    lastWheelKey = key;
+  /** The loaded glass: every bulb goes out, silence, one bell, and then the card. */
+  function blackout(): void {
+    const quick = calm();
+    drama = 'dark';
+    sounds.lightsOut();
+    later(quick ? 200 : DARK_MS, () => {
+      drama = 'bell';
+      sounds.bell();
+      buzz(200);
+      paint();
+      if (!quick) shelf.children[pub?.loadedGlass ?? 0]?.firstElementChild?.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: 0.5 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+      later(quick ? 100 : BELL_MS, () => {
+        drama = null;
+        paint();
+      });
+    });
+  }
 
-    const nodes: Node[] = [];
-    nodes.push(svgEl('circle', { cx: 0, cy: 0, r: 152, fill: '#120d1c' }));
+  // ---- painting ----
 
-    for (let i = 0; i < 12; i++) {
-      const centerDeg = i * 30;
-      const wedge = WEDGE_BY_ID.get(wedgeIds[i]!);
-      const color = WEDGE_COLORS[i % WEDGE_COLORS.length]!;
-      nodes.push(
-        svgEl('path', {
-          d: wedgePath(centerDeg, 15, 146),
-          fill: color,
-          stroke: '#120d1c',
-          'stroke-width': 2.8,
-          'stroke-linejoin': 'round',
+  function paintSign(p: SpinPub, seat: Seat, main: string, sub: string): void {
+    signFace.replaceChildren(avatar(nameOf(seat), seat, 'md'));
+    if (signMain.textContent !== main) signMain.textContent = main;
+    if (signSub.textContent !== sub) signSub.textContent = sub;
+    sign.classList.toggle('mine', solo !== null && decider(p) === solo);
+  }
+
+  function paintRing(p: SpinPub): void {
+    // Seats stay where they are until the turn is over, so the bottle keeps pointing at the right one.
+    if (p.phase === 'ready' || ringSeats.length === 0) ringSeats = liveSeatsList(p.n, p.gone);
+    const show = p.phase === 'resolve' && !spinner!.spinning;
+    lidSvg.innerHTML = ring(
+      ringSeats.map((s) => ({ name: nameOf(s), color: seatColor(s), state: p.gone[s] ? 'gone' : show && s === p.target ? 'target' : s === p.actor ? 'spinner' : 'idle' })),
+    );
+  }
+
+  function paintShelf(p: SpinPub): void {
+    const hide = drama === 'dark' ? p.loadedGlass : null;
+    const can = p.phase === 'ready' && isLocal(p.actor) && !locked;
+    const sig = JSON.stringify([p.glasses, p.takenBy, hide, can, p.picked]);
+    if (sig === shelfSig) return;
+    shelfSig = sig;
+    if (shelf.childElementCount === 0) {
+      for (let i = 0; i < 6; i++) {
+        shelf.append(
+          h('button', {
+            class: 'ss-glass',
+            attrs: { type: 'button' },
+            on: {
+              click: () => {
+                if (!pub || locked) return;
+                act(waterNext ? { t: 'pickGlass', index: i, water: true } : { t: 'pickGlass', index: i }, pub.actor);
+              },
+            },
+          }),
+        );
+      }
+    }
+    (p.glasses ?? []).forEach((g, i) => {
+      const b = shelf.children[i] as HTMLButtonElement;
+      const state: GlassState = hide === i ? 'closed' : g;
+      const by = state === 'closed' ? null : (p.takenBy[i] ?? null);
+      const key = `${state}:${by}`;
+      if (b.dataset.key !== key) {
+        b.dataset.key = key;
+        b.replaceChildren(glass(i, state), h('span', { class: 'ss-tag', text: state === 'closed' ? '' : state === 'safe' ? 'Safe' : 'Loaded' }), ...(by === null ? [] : [avatar(nameOf(by), by, 'sm')]));
+        b.setAttribute('aria-label', state === 'closed' ? `Glass ${i + 1}` : `Glass ${i + 1}, ${state}${by === null ? '' : `, ${nameOf(by)}`}`);
+      }
+      b.className = `ss-glass ${state}${p.picked === i ? ' picked' : ''}`;
+      b.disabled = !can || g !== 'closed';
+    });
+  }
+
+  function button(text: string, cls: string, onClick: () => void): HTMLButtonElement {
+    return h('button', { class: `btn big ${cls}`, text, attrs: { type: 'button' }, on: { click: onClick } });
+  }
+  const waiting = (text: string): HTMLElement => h('p', { class: 'ss-wait', text });
+
+  function paintFoot(p: SpinPub): void {
+    const mine = isLocal(p.actor);
+    const sig = JSON.stringify([p.phase, p.actor, mine, weak, waterNext, p.phase === 'over']);
+    if (sig === footSig) return;
+    footSig = sig;
+    foot.hidden = p.phase === 'over';
+    if (p.phase !== 'ready') return foot.replaceChildren(waiting(mode === 'roulette' ? 'Bottoms up…' : 'Where will it stop?'));
+    if (mode === 'roulette') {
+      const rules = ctx.settings.night;
+      const odds = `Safe: ${drinkText(rouletteSafeDrink(rules))}. Loaded: ${drinkText(rouletteLoadedDrink(rules))}.`;
+      if (!mine) return foot.replaceChildren(waiting(odds));
+      return foot.replaceChildren(
+        waiting(`Pick a glass. ${odds}`),
+        h('button', {
+          class: `btn ss-water${waterNext ? ' on' : ''}`,
+          text: waterNext ? '💧 Water in your glass' : '💧 Water instead?',
+          attrs: { type: 'button', 'aria-pressed': String(waterNext) },
+          on: {
+            click: () => {
+              waterNext = !waterNext;
+              sounds.tap();
+              paint();
+            },
+          },
         }),
       );
-      const lblText = truncateLabel(wedge?.label ?? 'Sip!');
-      const g = svgEl('g', { transform: `rotate(${centerDeg - 90})` });
-      const txt = svgEl('text', {
-        x: 92,
-        y: 4,
-        'text-anchor': 'middle',
-        class: 'spin-wedge-lbl',
-      });
-      txt.textContent = lblText;
-      g.append(txt);
-      nodes.push(g);
     }
-
-    nodes.push(svgEl('circle', { cx: 0, cy: 0, r: 24, fill: '#fff8e7', stroke: '#120d1c', 'stroke-width': 4 }));
-    nodes.push(svgEl('circle', { cx: 0, cy: 0, r: 9, fill: '#ff2e93', stroke: '#120d1c', 'stroke-width': 2.5 }));
-    wheelSvg.replaceChildren(...nodes);
+    const what = mode === 'wheel' ? 'wheel' : 'bottle';
+    if (!mine) return foot.replaceChildren(waiting(`${nameOf(p.actor)} is about to spin the ${what}`));
+    foot.replaceChildren(waiting(weak ? 'Too gentle! Flick it harder, or press the button.' : `Flick the ${what}, or press the button`), button(`Spin the ${what}`, 'primary', () => go()));
   }
 
-  function fillPromptText(template: string, pub: SpinPub, drink?: Drink): string {
-    const leftSeat = neighbourSeat(pub.n, pub.gone, pub.actor, -1);
-    const rightSeat = neighbourSeat(pub.n, pub.gone, pub.actor, 1);
-    const patched = template
-      .replace(/\{left\}/g, nameOf(leftSeat))
-      .replace(/\{right\}/g, nameOf(rightSeat));
-    return fill(patched, {
-      names,
-      actor: pub.actor,
-      target: pub.target ?? undefined,
-      drink: drink ?? pub.cardDrink ?? { k: 'sip', n: 2 },
-      rules: ctx.settings.night,
-    });
+  let toolSig = '';
+  function paintTools(p: SpinPub): void {
+    tools.hidden = p.phase === 'over';
+    const sig = `${p.level}/${p.maxLevel}`;
+    if (sig === toolSig) return;
+    toolSig = sig;
+    const seat = ctx.localSeats[0];
+    const nudge = (delta: 1 | -1, text: string, label: string): HTMLElement => {
+      const b = h('button', { class: 'btn ss-step', text, attrs: { type: 'button', 'aria-label': label, title: label }, on: { click: () => (sounds.tap(), act({ t: 'level', delta }, seat!)) } });
+      b.disabled = seat === undefined || (delta < 0 ? p.level <= 1 : p.level >= p.maxLevel);
+      return b;
+    };
+    tools.replaceChildren(
+      nudge(-1, '−', 'Calm down'),
+      h('div', { class: 'ss-level', attrs: { 'aria-label': `Level: ${LEVELS[p.level].label}` } }, h('b', { text: LEVELS[p.level].label }), h('span', { class: 'ss-pips' }, ...Array.from({ length: p.maxLevel }, (_, i) => h('i', { class: i < p.level ? 'on' : '' })))),
+      nudge(1, '+', 'Turn it up'),
+      ...(ctx.requestEnd ? [h('button', { class: 'btn ss-end', text: 'End game', attrs: { type: 'button' }, on: { click: ctx.requestEnd } })] : []),
+    );
   }
 
-  function levelBar(pub: SpinPub, allowNudge: boolean): HTMLElement {
-    const down = h('button', {
-      class: 'btn tiny',
-      text: '❄️ Calm down',
-      attrs: { type: 'button' },
-      on: { click: () => actAs({ t: 'level', delta: -1 }, anyLocalSeat()) },
-    });
-    down.disabled = !allowNudge || pub.level <= 1;
+  // ---- the card ----
 
-    const up = h('button', {
-      class: 'btn tiny',
-      text: '🔥 Turn it up',
-      attrs: { type: 'button' },
-      on: { click: () => actAs({ t: 'level', delta: 1 }, anyLocalSeat()) },
-    });
-    up.disabled = !allowNudge || pub.level >= pub.maxLevel;
+  function cardText(p: SpinPub, template: string): string {
+    const side = (d: -1 | 1) => nameOf(neighbourSeat(p.n, p.gone, p.actor, d));
+    // The amount is scaled (and doubled) already.
+    const text = template.replace(/\{drink\}/g, p.cardDrink ? drinkText(p.cardDrink) : 'nothing').replace(/\{left\}/g, side(-1)).replace(/\{right\}/g, side(1));
+    const out = fill(text, { names, actor: p.actor, target: p.target ?? undefined, rules: ctx.settings.night });
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  }
 
+  const sips = (d: Drink): string => (d.k === 'finish' ? 'finishes the glass' : `drinks ${drinkText(d)}`);
+
+  function drinkerRow(p: SpinPub, seat: Seat, drink: Drink, small: boolean): HTMLElement {
+    const water = p.water.includes(seat);
+    const can = isLocal(seat);
+    const toggle = () => {
+      sounds.tap();
+      act({ t: 'water', on: !water }, seat);
+    };
+    if (small) {
+      const b = h('button', { class: `ss-mini${water ? ' water' : ''}`, attrs: { type: 'button', 'aria-pressed': String(water), 'aria-label': `${nameOf(seat)}: water instead` }, on: { click: toggle } }, avatar(nameOf(seat), seat, 'sm'), h('span', { class: longName(nameOf(seat)), text: nameOf(seat) }), h('i', { text: water ? '💧' : '' }));
+      b.disabled = !can;
+      return b;
+    }
     return h(
       'div',
-      { class: 'spin-lvl-bar' },
-      h(
-        'div',
-        { class: 'spin-lvl-info' },
-        h('span', { text: 'Level:' }),
-        levelBadge(pub.level),
-        pub.doubleNext ? h('span', { class: 'spin-dbl-pill', text: '2× NEXT' }) : null,
-      ),
-      h('div', { class: 'spin-lvl-btns' }, down, up),
+      { class: `ss-drinker${water ? ' water' : ''}` },
+      avatar(nameOf(seat), seat, 'md'),
+      h('span', { class: 'ss-drinker-text' }, h('b', { text: nameOf(seat) }), h('span', { text: water ? 'has water instead' : sips(drink) })),
+      can ? h('button', { class: `btn ss-water${water ? ' on' : ''}`, text: water ? 'Undo' : '💧 Water', attrs: { type: 'button', 'aria-label': water ? `${nameOf(seat)}: no water after all` : `${nameOf(seat)}: water instead` }, on: { click: toggle } }) : null,
     );
   }
 
-  function renderBottleSeats(pub: SpinPub, highlightTarget: boolean): Seat[] {
-    const live = liveSeatsList(pub.n, pub.gone);
-    const m = live.length;
-    const radiusPct = m > 10 ? 41 : 39;
-    const avSize = m > 10 ? 'sm' : 'md';
-    bottleSeatsLayer.replaceChildren(
-      ...live.map((seat, idx) => {
-        const rad = (idx / m) * Math.PI * 2;
-        const left = 50 + radiusPct * Math.sin(rad);
-        const top = 50 - radiusPct * Math.cos(rad);
-        const isActor = seat === pub.actor;
-        const isTarget = highlightTarget && pub.target === seat;
-        const el = h(
-          'div',
-          { class: `spin-ring-seat${isActor ? ' actor' : ''}${isTarget ? ' target' : ''}` },
-          avatar(nameOf(seat), seat, avSize),
-          h('span', { class: 'spin-ring-name', text: nameOf(seat) }),
-        );
-        el.style.left = `${left.toFixed(2)}%`;
-        el.style.top = `${top.toFixed(2)}%`;
-        return el;
-      }),
-    );
-    return live;
+  function paintSheet(p: SpinPub): void {
+    const open = p.phase === 'resolve' && !spinner?.spinning && !beat && !drama;
+    if (!open) {
+      sheet.hidden = true;
+      sheetSig = '';
+      return;
+    }
+    const sig = JSON.stringify([p.spinSeq, p.cardId, p.target, p.pickedTarget, p.water, p.gone, p.loadedGlass]);
+    if (sig === sheetSig) return;
+    const fresh = sheet.hidden;
+    sheetSig = sig;
+
+    const seat = decider(p)!;
+    const mine = isLocal(seat);
+    const wedge = wedgeOf(p);
+    const card = bottleOf(p);
+    const picking = wedge?.kind === 'pick' && p.pickedTarget === null;
+    const dry = wedge?.kind === 'safe' || wedge?.kind === 'double';
+    const challenge = isChallenge(p);
+    const drinkers = picking ? [] : drinkersOf(p);
+    const drink = p.cardDrink ?? { k: 'sip', n: 2 };
+    const wets = drinkers.filter((s) => !p.water.includes(s));
+
+    const title = wedge ? wedge.label : card ? BOTTLE_TITLE[card.kind] : 'Loaded!';
+    const text = wedge ? wedge.text : card ? card.text.replace(/^(Truth|Dare) or drink, \{b\}: /, '{b}, ') : `Glass ${(p.loadedGlass ?? 0) + 1} was the loaded one, {a}. That means {drink}!`;
+
+    const body: Child[] = [h('p', { class: 'ss-card-text', text: cardText(p, text) })];
+    if (p.doubled) body.push(h('p', { class: 'ss-doubled', text: 'Doubled by the wheel' }));
+    if (picking) {
+      const seats = ctx.players.filter((x) => canPick(p, x.seat));
+      body.push(
+        h('p', { class: 'ss-ask', text: mine ? `${solo === seat ? 'You choose' : `${nameOf(seat)} chooses`}: who drinks ${drinkText(drink)}?` : `${nameOf(seat)} is choosing who drinks ${drinkText(drink)}` }),
+        mine
+          ? h(
+              'div',
+              { class: 'ss-picker' },
+              ...seats.map((x) => h('button', { class: 'ss-pick', attrs: { type: 'button' }, on: { click: () => (sounds.tap(), act({ t: 'pickTarget', target: x.seat }, seat)) } }, avatar(x.name, x.seat, 'sm'), h('span', { class: longName(x.name), text: x.name }))),
+            )
+          : null,
+      );
+    } else if (drinkers.length > 0) {
+      const small = drinkers.length > (challenge ? 1 : 2);
+      if (small) {
+        const each = drink.k === 'finish' ? 'all finish the glass' : `${drinkText(drink)} each`;
+        const line = `${challenge ? `If not, ${each}` : each.charAt(0).toUpperCase() + each.slice(1)}.`;
+        body.push(h('p', { class: 'ss-ask', text: drinkers.some(isLocal) ? `${line} Tap a name for water` : line }));
+      } else if (challenge) body.push(h('p', { class: 'ss-ask', text: 'And if not:' }));
+      body.push(h('div', { class: small ? 'ss-minis' : 'ss-drinkers' }, ...drinkers.map((s) => drinkerRow(p, s, drink, small))));
+    }
+
+    const buttons: HTMLElement[] = [];
+    if (!mine) buttons.push(waiting(picking ? 'Any second now' : `Waiting for ${nameOf(seat)}`));
+    else if (challenge) {
+      buttons.push(
+        button(card?.kind === 'truth' ? 'Answered!' : 'Did it!', 'good', () => (sounds.lucky(), act({ t: 'done' }, seat))),
+        button(wets.length === 0 ? 'Take water' : drink.k === 'finish' ? 'Finish drink' : drinkers.length > 1 ? 'Both drink' : `Drink ${drinkText(drink)}`, 'primary', () => (sounds.cheers(), act({ t: 'refuse' }, seat))),
+      );
+    } else if (dry) buttons.push(button('Next player', 'primary', () => (sounds.tap(), act({ t: 'confirm' }, seat))));
+    else if (!picking) buttons.push(button(mode === 'roulette' ? 'Cheers! Refill the shelf' : 'Cheers!', 'primary', () => (sounds.cheers(), act({ t: 'confirm' }, seat))));
+
+    sheet.className = `ss-sheet${dry ? ' dry' : ''}${p.loadedGlass !== null ? ' loaded' : ''}`;
+    const scroll = h('div', { class: 'ss-card-body', attrs: { 'aria-live': 'polite' } }, ...body);
+    sheet.replaceChildren(h('h3', { class: 'ss-card-title', text: title }), scroll, ...(buttons.length ? [h('div', { class: 'ss-card-foot' }, ...buttons)] : []));
+    sheet.hidden = false;
+    if (fresh && !calm()) sheet.animate([{ transform: 'translateY(105%)' }, { transform: 'translateY(-2.5%)', offset: 0.72 }, { transform: 'none' }], { duration: 360, easing: 'ease-out' });
   }
 
-  function renderWheel(pub: SpinPub, roundText: string, allowNudge: boolean): void {
-    const actorName = nameOf(pub.actor);
-    const isActor = ctx.localSeats.includes(pub.actor);
-    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
+  // ---- everything ----
 
-    if (pub.phase === 'ready') {
-      spinning = false;
-      spinDone = false;
-      lastCardKey = '';
-      if (pub.wheel) syncWheelGraphic(pub.wheel);
+  function paint(): void {
+    const p = pub;
+    if (!p) return;
+    const spinning = p.phase === 'spinning' || !!spinner?.spinning;
+    const over = p.phase === 'over';
+    root.classList.toggle('over', over);
+    root.classList.toggle('lights-out', drama === 'dark');
+    root.classList.toggle('loaded', p.loadedGlass !== null);
+    bulbs.off(p.loadedGlass !== null);
+    stage.hidden = over;
+    board.hidden = !over;
 
-      scr.setHeader(roundText, 'Wheel · Spin');
-      scr.setPrompt(
-        h(
-          'div',
-          { class: 'spin-turn' },
-          avatar(actorName, pub.actor, 'md'),
-          h('span', { class: 'spin-turn-name', text: `${actorName}'s spin` }),
-          pub.doubleNext ? h('span', { class: 'spin-dbl-pill', text: '2× Active' }) : null,
-        ),
-      );
-      scr.setBody(wheelStage, levelBar(pub, allowNudge));
-      scr.setFooter(
-        isActor
-          ? bigButton('Spin the Wheel! 🎡', () => actAs({ t: 'spin' }, pub.actor), { variant: 'primary' })
-          : note(`Waiting for ${actorName} to spin…`, { pulse: true }),
-        endBtn,
-      );
+    if (over) {
+      sheet.hidden = true;
+      paintSign(p, p.last?.seat ?? p.actor, 'The stall is closed', p.last ? lastLine(p.last, liveSeatsList(p.n, p.gone).length, nameOf) : 'Thanks for playing');
+      board.replaceChildren(renderResults({ pub: p, players: ctx.players, localSeats: ctx.localSeats }));
+      paintFoot(p);
+      paintTools(p);
       return;
     }
 
-    // phase === 'resolve'
-    if (pub.spinSeq !== lastSpinSeq) {
-      lastSpinSeq = pub.spinSeq;
-      if (pub.wheel) syncWheelGraphic(pub.wheel);
-      const idx = pub.landedIndex ?? 0;
-      const targetAngle = 360 - idx * 30 + pub.spinJitter;
-      startSpinAnimation(wheelRot, targetAngle);
-    }
-
-    scr.setHeader(roundText, spinning ? 'Spinning…' : 'Resolve');
-    scr.setPrompt(
-      h(
-        'div',
-        { class: 'spin-turn' },
-        avatar(actorName, pub.actor, 'md'),
-        h('span', { class: 'spin-turn-name', text: `${actorName}'s spin` }),
-        h('span', { class: 'spin-turn-sub', text: spinning ? 'Good luck…' : 'Landed!' }),
-      ),
-    );
-
-    if (spinning && !spinDone) {
-      scr.setBody(wheelStage, levelBar(pub, allowNudge));
-      scr.setFooter(note('Spinning the wheel…', { pulse: true }));
-      return;
-    }
-
-    const wedgeId = pub.wheel && pub.landedIndex !== null ? pub.wheel[pub.landedIndex] : pub.cardId;
-    const wedge = wedgeId ? WEDGE_BY_ID.get(wedgeId) : undefined;
-    const cardKey = `wheel:${pub.spinSeq}:${wedge?.id ?? ''}`;
-    if (cardKey !== lastCardKey) {
-      lastCardKey = cardKey;
-    }
-
-    const filledText = wedge ? fillPromptText(wedge.text, pub, pub.cardDrink ?? undefined) : 'Drink!';
-    cardView.set({
-      id: cardKey,
-      level: wedge?.level ?? pub.level,
-      label: wedge?.label ?? 'Wheel',
-      text: filledText,
-      drink: pub.cardDrink ?? undefined,
-    });
-
-    if (wedge?.kind === 'pick' && pub.pickedTarget === null) {
-      const picker = seatPicker(
-        ctx.players,
-        (targetSeat) => {
-          ctx.sound('click');
-          actAs({ t: 'pickTarget', target: targetSeat }, pub.actor);
-        },
-        {
-          filter: (p) => {
-            if (pub.gone[p.seat]) return false;
-            const liveCount = liveSeatsList(pub.n, pub.gone).length;
-            if ((wedge.pickRule ?? 'other') === 'other' && liveCount > 1 && p.seat === pub.actor) return false;
-            return true;
-          },
-          disabled: !isActor,
-        },
-      );
-      scr.setBody(
-        wheelStage,
-        cardView.el,
-        h('div', { class: 'spin-pick-wrap' }, h('div', { class: 'dim', text: `${actorName}, tap who drinks:` }), picker),
-        levelBar(pub, allowNudge),
-      );
-      scr.setFooter(isActor ? null : note(`Waiting for ${actorName} to pick someone…`, { pulse: true }), endBtn);
-      return;
-    }
-
-    if (wedge?.kind === 'challenge') {
-      scr.setBody(wheelStage, cardView.el, levelBar(pub, allowNudge));
-      if (isActor) {
-        scr.setFooter(
-          buttonRow(
-            bigButton('Done', () => (ctx.sound('claim'), actAs({ t: 'done' }, pub.actor)), { variant: 'good' }),
-            bigButton('Drink instead', () => (ctx.sound('hit'), actAs({ t: 'refuse' }, pub.actor)), {
-              variant: 'danger',
-              sub: pub.cardDrink ? drinkText(pub.cardDrink) : undefined,
-            }),
-          ),
-          bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: [pub.actor] }, pub.actor)), {
-            variant: 'ghost',
-          }),
-          endBtn,
-        );
-      } else {
-        scr.setFooter(note(`Waiting for ${actorName}…`, { pulse: true }), endBtn);
+    if (mode === 'wheel') {
+      const key = (p.wheel ?? []).join();
+      if (key !== faceKey) {
+        faceKey = key;
+        faceSvg.innerHTML = wheelFace((p.wheel ?? []).map((id) => WEDGE_BY_ID.get(id)?.label ?? ''));
       }
-      return;
-    }
+      const lit = p.phase === 'resolve' && !spinning && p.landedIndex !== null;
+      markSvg.innerHTML = lit ? wheelMark(p.landedIndex!) : '';
+    } else if (mode === 'bottle') paintRing(p);
+    else paintShelf(p);
+    // Would give the spin away: a double is used up the moment the host knows the wedge.
+    if (!spinning) twice.hidden = !p.doubleNext;
+    spinner?.enable(p.phase === 'ready' && isLocal(p.actor));
 
-    if (wedge?.kind === 'safe' || wedge?.kind === 'double') {
-      scr.setBody(wheelStage, cardView.el, levelBar(pub, allowNudge));
-      scr.setFooter(
-        isActor
-          ? bigButton(wedge.kind === 'double' ? 'Ooh! Next turn →' : 'Nice! Next turn →', () => (ctx.sound('click'), actAs({ t: 'confirm' }, pub.actor)), {
-              variant: 'primary',
-            })
-          : note(`Waiting for ${actorName}…`, { pulse: true }),
-        endBtn,
-      );
-      return;
-    }
-
-    // Standard WhoDrinks resolution ('self', 'left', 'right', 'everyone', 'both', 'target', 'pick' after target picked)
-    const drinkerSeats = wheelDrinkers(pub);
-    const drinkObj = pub.cardDrink ?? { k: 'sip', n: 2 };
-    whoDrinks.set({
-      key: `${cardKey}:${drinkerSeats.join(',')}`,
-      drinkers: drinkerSeats.map((s) => ({ seat: s, name: nameOf(s), drink: drinkObj })),
-      confirmLabel: 'Cheers 🍻',
-      disabled: !isActor,
-      onConfirm: (water) => {
-        ctx.sound('chips');
-        actAs({ t: 'confirm', water }, pub.actor);
-      },
-    });
-    scr.setBody(wheelStage, cardView.el, whoDrinks.el, levelBar(pub, allowNudge));
-    scr.setFooter(isActor ? endBtn : (note(`Waiting for ${actorName} to confirm…`, { pulse: true }), endBtn));
-  }
-
-  function renderBottle(pub: SpinPub, roundText: string, allowNudge: boolean): void {
-    const actorName = nameOf(pub.actor);
-    const isActor = ctx.localSeats.includes(pub.actor);
-    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
-
-    if (pub.phase === 'ready') {
-      spinning = false;
-      spinDone = false;
-      lastCardKey = '';
-      renderBottleSeats(pub, false);
-
-      scr.setHeader(roundText, 'Bottle · Spin');
-      scr.setPrompt(
-        h(
-          'div',
-          { class: 'spin-turn' },
-          avatar(actorName, pub.actor, 'md'),
-          h('span', { class: 'spin-turn-name', text: `${actorName} spins the bottle` }),
-        ),
-      );
-      scr.setBody(bottleStage, levelBar(pub, allowNudge));
-      scr.setFooter(
-        isActor
-          ? bigButton('Spin the Bottle! 🍾', () => actAs({ t: 'spin' }, pub.actor), { variant: 'primary' })
-          : note(`Waiting for ${actorName} to spin…`, { pulse: true }),
-        endBtn,
-      );
-      return;
-    }
-
-    const live = renderBottleSeats(pub, !spinning || spinDone);
-    if (pub.spinSeq !== lastSpinSeq) {
-      lastSpinSeq = pub.spinSeq;
-      const idx = pub.target !== null ? live.indexOf(pub.target) : 0;
-      const targetDeg = idx >= 0 ? (idx / Math.max(1, live.length)) * 360 : 0;
-      startSpinAnimation(bottleRot, targetDeg);
-    }
-
-    const targetSeat = pub.target ?? pub.actor;
-    const targetName = nameOf(targetSeat);
-    const isTarget = ctx.localSeats.includes(targetSeat);
-
-    scr.setHeader(roundText, spinning ? 'Spinning…' : `${targetName}'s turn`);
-    scr.setPrompt(
-      h(
-        'div',
-        { class: 'spin-turn' },
-        avatar(actorName, pub.actor, 'md'),
-        h('span', { class: 'spin-turn-name', text: spinning ? `${actorName} spun…` : `Points at ${targetName}!` }),
-        !spinning ? avatar(targetName, targetSeat, 'md') : null,
-      ),
-    );
-
-    if (spinning && !spinDone) {
-      scr.setBody(bottleStage, levelBar(pub, allowNudge));
-      scr.setFooter(note('Bottle is spinning…', { pulse: true }));
-      return;
-    }
-
-    const card = pub.cardId ? BOTTLE_BY_ID.get(pub.cardId) : undefined;
-    const cardKey = `bottle:${pub.spinSeq}:${card?.id ?? ''}`;
-    const filledText = card ? fillPromptText(card.text, pub, pub.cardDrink ?? undefined) : 'Drink!';
-    const cardLabel =
-      card?.kind === 'drink'
-        ? `Cheers · ${targetName}`
-        : card?.kind === 'truth'
-          ? `Truth or Drink · ${targetName}`
-          : card?.kind === 'dare'
-            ? `Dare or Drink · ${targetName}`
-            : `Both · ${targetName} & ${actorName}`;
-
-    cardView.set({
-      id: cardKey,
-      level: card?.level ?? pub.level,
-      label: cardLabel,
-      text: filledText,
-      drink: pub.cardDrink ?? undefined,
-    });
-
-    if (card?.kind === 'drink') {
-      const drinkObj = pub.cardDrink ?? { k: 'sip', n: 2 };
-      whoDrinks.set({
-        key: cardKey,
-        drinkers: [{ seat: targetSeat, name: targetName, drink: drinkObj }],
-        confirmLabel: 'Cheers 🍻',
-        disabled: !isTarget,
-        onConfirm: (water) => {
-          ctx.sound('chips');
-          actAs({ t: 'confirm', water }, targetSeat);
-        },
-      });
-      scr.setBody(bottleStage, cardView.el, whoDrinks.el, levelBar(pub, allowNudge));
-      scr.setFooter(isTarget ? endBtn : (note(`Waiting for ${targetName}…`, { pulse: true }), endBtn));
-      return;
-    }
-
-    // Truth / Dare / Both challenge card -> Done / Drink
-    scr.setBody(bottleStage, cardView.el, levelBar(pub, allowNudge));
-    if (isTarget) {
-      const drinkLabel = card?.bothOnRefuse ? 'Both drink' : 'Drink instead';
-      const waterSeats = card?.bothOnRefuse ? [targetSeat, pub.actor] : [targetSeat];
-      scr.setFooter(
-        buttonRow(
-          bigButton('Done', () => (ctx.sound('claim'), actAs({ t: 'done' }, targetSeat)), { variant: 'good' }),
-          bigButton(drinkLabel, () => (ctx.sound('hit'), actAs({ t: 'refuse' }, targetSeat)), {
-            variant: 'danger',
-            sub: pub.cardDrink ? drinkText(pub.cardDrink) : undefined,
-          }),
-        ),
-        bigButton('💧 Water instead', () => (ctx.sound('click'), actAs({ t: 'refuse', water: waterSeats }, targetSeat)), {
-          variant: 'ghost',
-        }),
-        endBtn,
-      );
+    const who = nameOf(p.actor);
+    const you = solo === p.actor;
+    const thing = mode === 'roulette' ? 'pick' : 'spin';
+    if (p.phase === 'ready') {
+      const intro = mode === 'roulette' ? 'Six glasses, one of them loaded' : mode === 'wheel' ? 'Step right up' : 'Who will it point at?';
+      paintSign(p, p.actor, you ? `Your ${thing}` : `${who}’s ${thing}`, p.last ? lastLine(p.last, liveSeatsList(p.n, p.gone).length, nameOf) : intro);
+    } else if (spinning || drama === 'dark') {
+      paintSign(p, p.actor, you ? `Your ${thing}` : `${who}’s ${thing}`, mode === 'roulette' ? `Glass ${(p.picked ?? p.loadedGlass ?? 0) + 1}. Is it loaded?` : 'Round and round it goes');
+    } else if (mode === 'bottle') {
+      const t = p.target ?? p.actor;
+      paintSign(p, t, solo === t ? 'It points at you!' : `It points at ${nameOf(t)}!`, you ? 'You spun it' : `${who} spun it`);
     } else {
-      scr.setFooter(note(`Waiting for ${targetName}…`, { pulse: true }), endBtn);
+      paintSign(p, p.actor, you ? `Your ${thing}` : `${who}’s ${thing}`, mode === 'wheel' ? `Landed on “${wedgeOf(p)?.label ?? ''}”` : `Glass ${(p.loadedGlass ?? 0) + 1} was loaded!`);
     }
-  }
-
-  function renderRoulette(pub: SpinPub, roundText: string, allowNudge: boolean): void {
-    const actorName = nameOf(pub.actor);
-    const isActor = ctx.localSeats.includes(pub.actor);
-    const glasses = pub.glasses ?? Array<GlassState>(6).fill('closed');
-    const safeCount = glasses.filter((g) => g === 'safe').length;
-    const remainingCount = glasses.filter((g) => g === 'closed').length;
-    const endBtn = pub.rounds === 'endless' && ctx.requestEnd ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' }) : null;
-
-    // Sound triggers on state transitions
-    if (pub.phase === 'resolve' && lastRoulettePhase !== 'resolve') {
-      lastRoulettePhase = 'resolve';
-      rouletteWater = false;
-      ctx.sound('hit');
-    } else if (pub.phase === 'ready') {
-      lastRoulettePhase = 'ready';
-      if (pub.turnCount !== lastRouletteTurn) {
-        lastRouletteTurn = pub.turnCount;
-        rouletteWater = false;
-        if (pub.lastRoulette && !pub.lastRoulette.loaded) {
-          playRouletteTension(Math.max(1, safeCount));
-        }
-      }
-    }
-
-    const stage = h('div', { class: 'spin-roulette-stage' });
-    const center = h(
-      'div',
-      { class: 'spin-roulette-center' },
-      h('span', {
-        class: 'spin-roulette-count',
-        text: pub.phase === 'resolve' ? '💥 BOOM!' : `${remainingCount} left`,
-      }),
-      h('span', {
-        class: 'spin-roulette-sub',
-        text: pub.phase === 'resolve' ? 'Loaded glass!' : '1 loaded glass',
-      }),
-    );
-    stage.append(center);
-
-    for (let i = 0; i < 6; i++) {
-      const gs = glasses[i]!;
-      const rad = (i / 6) * Math.PI * 2;
-      const left = 50 + 36 * Math.sin(rad);
-      const top = 50 - 36 * Math.cos(rad);
-      const lbl = gs === 'loaded' ? 'BOOM!' : gs === 'safe' ? 'Safe ✓' : `#${i + 1}`;
-      const btn = h(
-        'button',
-        {
-          class: `spin-glass-btn ${gs}`,
-          attrs: { type: 'button', 'aria-label': `Shot glass ${i + 1}: ${gs}` },
-          on: {
-            click: () => {
-              actAs(rouletteWater ? { t: 'pickGlass', index: i, water: true } : { t: 'pickGlass', index: i }, pub.actor);
-            },
-          },
-        },
-        createShotGlassSvg(gs),
-        h('span', { class: 'spin-glass-lbl', text: lbl }),
-      );
-      btn.style.left = `${left.toFixed(2)}%`;
-      btn.style.top = `${top.toFixed(2)}%`;
-      btn.disabled = pub.phase !== 'ready' || !isActor || gs !== 'closed';
-      stage.append(btn);
-    }
-
-    if (pub.phase === 'ready') {
-      const lastBanner =
-        pub.lastRoulette && !pub.lastRoulette.loaded
-          ? h('div', {
-              class: 'spin-roulette-banner',
-              text: `Phew! ${nameOf(pub.lastRoulette.seat)} survived glass #${pub.lastRoulette.index + 1} (${drinkText(pub.lastRoulette.drink)}).`,
-            })
-          : null;
-
-      const waterToggle = h(
-        'div',
-        { class: 'spin-water-toggle' },
-        h('button', {
-          class: `btn small${rouletteWater ? ' on' : ''}`,
-          text: rouletteWater ? '💧 Water swap ON' : '💧 Use water for next pick',
-          attrs: { type: 'button', 'aria-pressed': String(rouletteWater) },
-          on: {
-            click: () => {
-              rouletteWater = !rouletteWater;
-              if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-            },
-          },
-        }),
-      );
-
-      scr.setHeader(roundText, 'Roulette · Pick');
-      scr.setPrompt(
-        h(
-          'div',
-          { class: 'spin-turn' },
-          avatar(actorName, pub.actor, 'md'),
-          h('span', { class: 'spin-turn-name', text: `${actorName}'s pick` }),
-          h('span', { class: 'spin-turn-sub', text: `${remainingCount} glasses left` }),
-        ),
-      );
-      scr.setBody(stage, lastBanner, isActor ? waterToggle : null, levelBar(pub, allowNudge));
-      scr.setFooter(
-        isActor
-          ? note(`${actorName}, tap a shot glass — safe = 1 sip, loaded = ${ctx.settings.night.shots ? 'a shot' : '5 sips'}!`)
-          : note(`Waiting for ${actorName} to pick a glass…`, { pulse: true }),
-        endBtn,
-      );
-      return;
-    }
-
-    // phase === 'resolve' (loaded glass hit!)
-    const loadedDrink = pub.cardDrink ?? { k: 'shot' };
-    const cardKey = `roulette:${pub.turnCount}:${pub.loadedGlass ?? 0}`;
-    cardView.set({
-      id: cardKey,
-      level: 3,
-      label: 'Loaded Glass!',
-      text: `BOOM! ${actorName} picked glass #${(pub.loadedGlass ?? 0) + 1} — time for ${drinkText(loadedDrink)}!`,
-      drink: loadedDrink,
-    });
-    whoDrinks.set({
-      key: cardKey,
-      drinkers: [{ seat: pub.actor, name: actorName, drink: loadedDrink }],
-      confirmLabel: 'Cheers & Reset Ring 🥃',
-      disabled: !isActor,
-      onConfirm: (water) => {
-        ctx.sound('shuffle');
-        actAs({ t: 'confirm', water }, pub.actor);
-      },
-    });
-
-    scr.setHeader(roundText, 'Loaded!');
-    scr.setPrompt(
-      h(
-        'div',
-        { class: 'spin-turn' },
-        avatar(actorName, pub.actor, 'md'),
-        h('span', { class: 'spin-turn-name', text: `${actorName} hit the loaded glass!` }),
-      ),
-    );
-    scr.setBody(stage, cardView.el, whoDrinks.el, levelBar(pub, allowNudge));
-    scr.setFooter(isActor ? endBtn : (note(`Waiting for ${actorName} to drink & reset…`, { pulse: true }), endBtn));
-  }
-
-  function render(view: SpinView, _viewer: Seat | null, _canAct: boolean): void {
-    const { pub } = view;
-    const roundText = pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-    const allowNudge = ctx.localSeats.length > 0;
-
-    if (pub.phase === 'over') {
-      clearAnimTimers();
-      spinning = false;
-      const top = Math.max(...pub.drinks);
-      const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
-      const unitWord = top === 1 ? '1 sip' : `${top} sips`;
-      const overText = top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${unitWord})` : 'Everyone stayed sober!';
-      scr.setHeader('Game over', 'Finished');
-      scr.setPrompt(promptCard('Spin & Sip', overText, { sub: `${pub.turnCount} turns played`, tone: 'good' }));
-      scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-      scr.setFooter();
-      return;
-    }
-
-    if (pub.mode === 'wheel') {
-      renderWheel(pub, roundText, allowNudge);
-    } else if (pub.mode === 'bottle') {
-      renderBottle(pub, roundText, allowNudge);
-    } else {
-      renderRoulette(pub, roundText, allowNudge);
-    }
+    paintFoot(p);
+    paintTools(p);
+    paintSheet(p);
   }
 
   return {
-    update(view, viewer, canAct) {
-      lastView = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(view) {
+      const p = view.pub;
+      const first = pub === null;
+      const prev = pub;
+      pub = p;
+      if (p.phase === 'ready') weak = prev?.phase === 'ready' && prev.turnCount === p.turnCount && weak;
+      if (p.turnCount !== lastTurn) {
+        lastTurn = p.turnCount;
+        waterNext = false;
+        // A safe glass has just been put back.
+        if (!first && mode === 'roulette' && p.last?.glass != null && !p.last.loaded) {
+          sounds.safe();
+          if (ctx.mode === 'pass' && p.phase === 'ready') {
+            locked = true;
+            later(LOCK_MS, () => {
+              locked = false;
+              paint();
+            });
+          }
+        }
+      }
+      if (mode === 'roulette' && p.loadedGlass !== null && prev && prev.loadedGlass === null) blackout();
+      if (p.loadedGlass === null) drama = null;
+      if (p.spinSeq !== seenSpin) {
+        seenSpin = p.spinSeq;
+        if (mode === 'bottle') paintRing(p);
+        if (mode === 'wheel' || mode === 'bottle' || p.phase === 'spinning') {
+          paint(); // the wheel must show the right wedges before it starts to turn
+          onSpin(p);
+        }
+      } else if (p.phase === 'ready' && spinner?.spinning) spinner.rest(0); // called off mid-spin
+      paint();
     },
     destroy() {
-      clearAnimTimers();
-      whoDrinks.el.remove();
-      scr.destroy();
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+      spinner?.destroy();
+      bulbs.stop();
+      root.remove();
     },
   };
 }

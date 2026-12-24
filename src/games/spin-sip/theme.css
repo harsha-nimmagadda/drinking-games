@@ -1,0 +1,241 @@
+/* Spin & Sip: a hand-painted fairground stall at dusk. Fair red, cream, teal, bulb amber and a dark brown outline.
+   Everything is scoped to this game. Backgrounds are static; animations are short, transform/opacity only (ui.ts). */
+html[data-game="spin-sip"] {
+  --bg: #2c0f0a;
+  --bg-2: #2c0f0a;
+  --panel: #4a1d14;
+  --panel-2: #5f2a1d;
+  --panel-solid: #3c1610;
+  --input-bg: #2c0f0a;
+  --border: #a8653a;
+  --border-soft: #7b4330;
+  --text: #fff3d6;
+  --dim: #e3c7a3;
+  --accent: #f0a422;
+  --accent-ink: #2c0f0a;
+  --lime: #ffd66b;
+  --pink: #d63a2f;
+  --cyan: #8fd6cf;
+  --good: #1c8f8a;
+  --danger: #ff9c8c;
+  --warn: #ffd66b;
+  --radius: 12px;
+  --card: #fff3d6;
+  --dark: #2c0f0a;
+  --red: #c9302a;
+  --teal: #14706c;
+  --line: #2c0f0a;
+  --shadow: 0 5px 0 rgba(44, 15, 10, .45);
+  --font: 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+  --font-display: 'Chango', 'Nunito', 'Arial Black', sans-serif;
+  background-color: #2c0f0a;
+}
+html[data-game="spin-sip"] body {
+  background-color: #3a1a2c;
+  background-image: linear-gradient(#33203f, #6d2c34 48%, #8f4530 72%, #2c0f0a);
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+
+/* ---- shell: bar, strip, buttons, dialogs ---- */
+html[data-game="spin-sip"] :is(.mbar-title h2, .modal-title, .game-name, .room-code, .curtain-big, .turn-banner) { font-weight: 400; letter-spacing: 0; }
+html[data-game="spin-sip"] .mbar { background: #3c1610; padding-bottom: 6px; }
+html[data-game="spin-sip"] .mbar-title h2 { color: var(--accent); font-size: 1.15rem; line-height: 1.25; }
+html[data-game="spin-sip"] .mbar-status.my-turn { animation: none; }
+html[data-game="spin-sip"] .room-code { text-shadow: none; }
+html[data-game="spin-sip"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border: 2px solid var(--border); background: #4a1d14; }
+html[data-game="spin-sip"] .btn { min-height: 44px; border: 3px solid var(--line); border-radius: 12px; background: var(--card); color: var(--dark); font-weight: 800; box-shadow: 0 3px 0 var(--line); }
+html[data-game="spin-sip"] .btn:hover:not(:disabled) { background: #ffe9b8; border-color: var(--line); filter: none; }
+html[data-game="spin-sip"] .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--line); }
+html[data-game="spin-sip"] .btn.big { min-height: 54px; padding: 6px 12px; border-radius: 14px; font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; line-height: 1.15; }
+html[data-game="spin-sip"] .btn.primary { background: var(--red); color: #fff; border-color: var(--line); box-shadow: 0 4px 0 var(--line); }
+html[data-game="spin-sip"] .btn.primary:hover:not(:disabled) { background: #b32822; }
+html[data-game="spin-sip"] .btn.good { background: var(--teal); color: #fff; border-color: var(--line); box-shadow: 0 4px 0 var(--line); }
+html[data-game="spin-sip"] .btn.good:hover:not(:disabled) { background: #105c59; }
+html[data-game="spin-sip"] :is(.btn.primary, .btn.good):active:not(:disabled) { box-shadow: 0 0 0 var(--line); }
+html[data-game="spin-sip"] .btn.ghost { background: #4a1d14; color: var(--text); }
+html[data-game="spin-sip"] .btn.danger { background: #8d1f1a; color: #fff; }
+html[data-game="spin-sip"] .btn.active { background: var(--accent); color: var(--dark); }
+html[data-game="spin-sip"] .btn.link { border: 0; background: none; box-shadow: none; color: var(--lime); }
+
+html[data-game="spin-sip"] .big-sub { font-family: var(--font); font-weight: 800; font-size: .85rem; line-height: 1.2; opacity: 1; }
+html[data-game="spin-sip"] .strip { background: #3c1610; padding-bottom: 8px; }
+html[data-game="spin-sip"] .chip { border: 2px solid #7b4330; border-radius: 9px; background: #4a1d14; }
+html[data-game="spin-sip"] .chip.me { border-color: var(--text); }
+html[data-game="spin-sip"] .chip.active { border-color: var(--accent); background: var(--card); color: var(--dark); transform: none; }
+html[data-game="spin-sip"] .chip .avatar { border-radius: 7px; }
+
+html[data-game="spin-sip"] .backdrop { background: rgba(30, 10, 8, .8); }
+html[data-game="spin-sip"] .modal { border: 4px solid var(--line); border-radius: 16px; background: #4a1d14; box-shadow: 0 0 0 3px var(--accent), 0 18px 44px rgba(0, 0, 0, .5); }
+html[data-game="spin-sip"] .modal-title { line-height: 1.2; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .modal.results { width: min(620px, 100%); }
+html[data-game="spin-sip"] .modal-foot { border-top: 2px solid #7b4330; }
+html[data-game="spin-sip"] .result-text { font-weight: 600; font-size: 1.05rem; }
+html[data-game="spin-sip"] .toast { border: 2px solid var(--line); border-left: 6px solid var(--accent); border-radius: 10px; }
+html[data-game="spin-sip"] .turn-banner { top: 16%; border: 4px solid var(--line); border-radius: 14px; background: var(--accent); color: var(--dark); box-shadow: 0 5px 0 var(--line); font-size: clamp(1.4rem, 6.5vw, 2.1rem); padding: 8px 20px; }
+html[data-game="spin-sip"] .idle-bar { background: #3c1610; color: var(--text); }
+
+html[data-game="spin-sip"] :is(.panel, .slot, .chat) { border: 3px solid var(--line); }
+html[data-game="spin-sip"] .slot { border-left-width: 8px; border-left-color: var(--ink); }
+html[data-game="spin-sip"] .slot-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+html[data-game="spin-sip"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border: 2px solid var(--border); border-radius: 10px; }
+html[data-game="spin-sip"] .seg { border: 2px solid var(--border-soft); border-radius: 10px; background: #3c1610; color: var(--text); }
+html[data-game="spin-sip"] .seg.on { background: var(--card); border-color: var(--accent); color: var(--dark); box-shadow: inset 0 -4px 0 var(--accent); }
+html[data-game="spin-sip"] :is(.field-label, .sub) { letter-spacing: 0; text-transform: none; font-size: .95rem; font-weight: 800; }
+html[data-game="spin-sip"] h3.sub { font-weight: 400; font-size: 1.05rem; color: var(--accent); margin-top: 14px; }
+html[data-game="spin-sip"] h3.sub:first-child { margin-top: 0; }
+html[data-game="spin-sip"] .toggle-text small { font-size: .85rem; }
+html[data-game="spin-sip"] .lobby-night-sum { border: 2px solid var(--border-soft); border-radius: 10px; background: #2c0f0a; }
+
+/* ---- game page: the stall first, then the way in, then the rules ---- */
+html[data-game="spin-sip"] .gamepage-top { display: contents; }
+html[data-game="spin-sip"] .gamepage-body > .menu { order: 1; }
+html[data-game="spin-sip"] .gamepage-top > div:last-child { order: 2; }
+html[data-game="spin-sip"] .gamepage-body > .panel { order: 3; }
+html[data-game="spin-sip"] .ss-hero { flex: none; width: 100%; max-width: 520px; margin: 0 auto; border: 4px solid var(--line); border-radius: 14px; overflow: hidden; }
+html[data-game="spin-sip"] .ss-hero svg { display: block; width: 100%; height: auto; }
+html[data-game="spin-sip"] .ss-hero text { font-family: var(--font-display); }
+html[data-game="spin-sip"] .rules li::marker { color: var(--accent); }
+
+/* ---- play screen ---- */
+html[data-game="spin-sip"] .ss {
+  position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; color: var(--dark);
+  display: flex; flex-direction: column; gap: 6px; padding: 26px 12px calc(8px + env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse 75% 60% at 50% 42%, rgba(74, 29, 20, 0) 45%, rgba(74, 29, 20, .6)), repeating-conic-gradient(from 5deg at 50% 44%, #9ed3cf 0 10deg, #b9e2dc 10deg 20deg);
+}
+/* the awning */
+html[data-game="spin-sip"] .ss::before {
+  content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 20px; pointer-events: none;
+  background: radial-gradient(circle at 50% 2px, var(--sc) 0 14px, #2c0f0a 14.5px 16.5px, transparent 17px) 50% 0 / 68px 20px repeat-x, radial-gradient(circle at 50% 2px, #fff3d6 0 14px, #2c0f0a 14.5px 16.5px, transparent 17px) calc(50% + 34px) 0 / 68px 20px repeat-x;
+  --sc: #d63a2f;
+}
+html[data-game="spin-sip"] .ss p { margin: 0; }
+html[data-game="spin-sip"] .ss-sign { flex: none; align-self: center; display: flex; align-items: center; gap: 10px; min-width: min(300px, 100%); max-width: 100%; padding: 4px 14px 4px 6px; border: 3px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 3px 0 var(--line); }
+html[data-game="spin-sip"] .ss-sign.mine { background: #ffd66b; }
+html[data-game="spin-sip"] .ss .avatar { border-radius: 9px; border: 2px solid var(--line); box-shadow: none; }
+html[data-game="spin-sip"] .ss-sign-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="spin-sip"] .ss-sign-text b { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-sign-text span { font-weight: 800; font-size: .88rem; color: #6b2f20; overflow-wrap: anywhere; }
+
+html[data-game="spin-sip"] .ss-stage { position: relative; flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+html[data-game="spin-sip"] .ss-disc { position: relative; flex: none; width: min(100cqw, 100cqh, 620px); height: min(100cqw, 100cqh, 620px); border-radius: 50%; touch-action: none; -webkit-user-select: none; user-select: none; }
+html[data-game="spin-sip"] .ss-disc.grab { cursor: grab; }
+html[data-game="spin-sip"] .ss-disc.grab:active { cursor: grabbing; }
+html[data-game="spin-sip"] .ss-disc > *, html[data-game="spin-sip"] .ss-rotor > :is(.ss-face, .ss-mark), html[data-game="spin-sip"] .ss-bulbs > * { position: absolute; inset: 0; pointer-events: none; }
+html[data-game="spin-sip"] .ss-disc svg, html[data-game="spin-sip"] .ss-bulbs svg { display: block; width: 100%; height: 100%; }
+html[data-game="spin-sip"] .ss-rotor { will-change: transform; }
+html[data-game="spin-sip"] .ss-disc > .ss-pointer { left: 45%; right: auto; top: -.8%; bottom: auto; width: 10%; height: 14.2%; transform-origin: 50% 19%; }
+html[data-game="spin-sip"] .ss-bottle { position: absolute; inset: 32.2%; }
+html[data-game="spin-sip"] .ss-lit { transition: opacity .12s; }
+html[data-game="spin-sip"] .ss-bulbs.dark .ss-lit { opacity: 0; }
+html[data-game="spin-sip"] .ss-twice { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; padding: 4px 9px 5px; border: 3px solid var(--line); border-radius: 12px; background: var(--red); color: #fff; line-height: 1.05; transform: rotate(-6deg); }
+html[data-game="spin-sip"] .ss-twice b { font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; }
+html[data-game="spin-sip"] .ss-twice span { font-size: .78rem; font-weight: 800; }
+
+/* the shelf */
+html[data-game="spin-sip"] .ss-cabinet { position: relative; display: flex; flex-direction: column; width: min(100cqw, 116cqh, 560px); max-height: 100%; }
+html[data-game="spin-sip"] .ss-bulbs.shelf { position: relative; flex: none; width: 100%; aspect-ratio: 360 / 34; }
+html[data-game="spin-sip"] .ss-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 6px 8px 0; border: 4px solid var(--line); border-radius: 10px; background: repeating-linear-gradient(90deg, #8c4a2c 0 38px, #7d3f25 38px 40px); }
+html[data-game="spin-sip"] .ss-glass { position: relative; display: flex; justify-content: center; align-items: flex-end; padding: 8px 6px 14px; border: 0; background: linear-gradient(transparent calc(100% - 14px), #2c0f0a calc(100% - 14px) calc(100% - 11px), #d79c63 calc(100% - 11px)); }
+html[data-game="spin-sip"] .ss-cup { width: min(84%, 31cqh); }
+html[data-game="spin-sip"] .ss-cup svg { display: block; width: 100%; height: auto; }
+html[data-game="spin-sip"] .ss-glass:disabled { cursor: default; }
+html[data-game="spin-sip"] .ss-glass:not(:disabled):active .ss-cup { transform: translateY(-5px); }
+html[data-game="spin-sip"] .ss-tag { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 0 9px; border: 2px solid var(--line); border-radius: 6px; background: var(--card); font-weight: 900; font-size: .85rem; line-height: 1.4; }
+html[data-game="spin-sip"] .ss-tag:empty { display: none; }
+html[data-game="spin-sip"] .ss-glass.loaded .ss-tag { background: var(--red); color: #fff; }
+html[data-game="spin-sip"] .ss-glass .avatar { position: absolute; right: 6%; top: 6px; }
+html[data-game="spin-sip"] .ss-night { position: absolute; inset: -100vh -100vw; background: #150705; opacity: 0; pointer-events: none; transition: opacity .1s; }
+html[data-game="spin-sip"] .loaded .ss-night { opacity: .45; }
+html[data-game="spin-sip"] .lights-out .ss-night { opacity: .9; }
+html[data-game="spin-sip"] .loaded .ss-glass.loaded { z-index: 1; background: none; }
+
+html[data-game="spin-sip"] .ss-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; max-width: 520px; margin: 0 auto; }
+html[data-game="spin-sip"] .ss-foot { min-height: 89px; justify-content: flex-end; }
+html[data-game="spin-sip"] .ss-wait { width: 100%; text-align: center; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-foot .ss-wait { width: auto; max-width: 100%; padding: 3px 12px; border-radius: 8px; background: rgba(44, 15, 10, .82); color: var(--text); font-size: .95rem; }
+html[data-game="spin-sip"] .ss-water { font-size: .95rem; padding: 4px 12px; }
+html[data-game="spin-sip"] .ss-water.on { background: #8fd6cf; }
+
+html[data-game="spin-sip"] .ss-tools { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
+html[data-game="spin-sip"] .ss-step { width: 48px; padding: 0; font-size: 1.4rem; line-height: 1; }
+html[data-game="spin-sip"] .ss-step:disabled { opacity: 1; background: #b79a83; color: #6b4a3a; box-shadow: none; }
+html[data-game="spin-sip"] .ss-level { display: flex; flex-direction: column; align-items: center; min-width: 74px; padding: 3px 8px; border-radius: 8px; background: rgba(44, 15, 10, .82); color: var(--text); line-height: 1.15; }
+html[data-game="spin-sip"] .ss-level b { font-weight: 800; }
+html[data-game="spin-sip"] .ss-pips { display: flex; gap: 4px; padding: 2px 0; }
+html[data-game="spin-sip"] .ss-pips i { width: 8px; height: 8px; border: 2px solid var(--accent); border-radius: 50%; }
+html[data-game="spin-sip"] .ss-pips i.on { background: var(--accent); }
+html[data-game="spin-sip"] .ss-end { margin-left: auto; padding: 4px 12px; }
+
+/* the card that slides up over the attraction */
+html[data-game="spin-sip"] .ss-sheet { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); max-width: 540px; max-height: calc(100% - 164px); margin: 0 auto; display: flex; flex-direction: column; border: 4px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 5px 0 var(--line); }
+html[data-game="spin-sip"] .ss-card-title { flex: none; padding: 6px 14px 7px; border-bottom: 4px solid var(--line); border-radius: 11px 11px 0 0; background: var(--red); color: #fff; font-weight: 400; font-size: 1.2rem; line-height: 1.2; text-align: center; }
+html[data-game="spin-sip"] .ss-sheet.dry .ss-card-title { background: var(--teal); }
+html[data-game="spin-sip"] .ss-sheet.loaded .ss-card-title { background: var(--accent); color: var(--dark); }
+html[data-game="spin-sip"] .ss-card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+html[data-game="spin-sip"] .ss-card-text { font-weight: 800; font-size: 1.15rem; line-height: 1.3; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-doubled { align-self: center; padding: 1px 12px; border: 2px solid var(--line); border-radius: 7px; background: var(--red); color: #fff; font-weight: 900; }
+html[data-game="spin-sip"] .ss-ask { font-weight: 800; text-align: center; color: #6b2f20; line-height: 1.25; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-drinkers { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="spin-sip"] .ss-drinker { display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 7px; border: 2px solid var(--line); border-radius: 12px; background: #ffe2a0; }
+html[data-game="spin-sip"] .ss-drinker.water { background: #c4e9e4; }
+html[data-game="spin-sip"] .ss-drinker-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+html[data-game="spin-sip"] .ss-drinker-text b { font-weight: 900; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-drinker-text span { font-weight: 800; color: #6b2f20; }
+html[data-game="spin-sip"] :is(.ss-minis, .ss-picker) { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 6px; }
+html[data-game="spin-sip"] :is(.ss-mini, .ss-pick) { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 46px; padding: 3px 7px; border: 2px solid var(--line); border-radius: 10px; background: #ffe2a0; color: var(--dark); text-align: left; font-weight: 800; line-height: 1.1; }
+html[data-game="spin-sip"] .ss-pick { background: #fff; box-shadow: 0 3px 0 var(--line); }
+html[data-game="spin-sip"] .ss-pick:active { transform: translateY(3px); box-shadow: none; }
+html[data-game="spin-sip"] :is(.ss-mini, .ss-pick) > span:not(.avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss .long { font-size: .8rem; }
+html[data-game="spin-sip"] .ss-mini i { font-style: normal; }
+html[data-game="spin-sip"] .ss-mini.water { background: #c4e9e4; }
+html[data-game="spin-sip"] .ss-card-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px 12px; }
+html[data-game="spin-sip"] .ss-card-foot .btn.big { flex: 1; width: auto; min-width: 0; }
+
+/* ---- prize board (results dialog, and the closed stall behind it) ---- */
+html[data-game="spin-sip"] .ss.over { padding-left: 12px; }
+html[data-game="spin-sip"] .ss-closed { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 620px; margin: 0 auto; padding: 4px 2px; }
+html[data-game="spin-sip"] .ss-board { color: var(--dark); display: flex; flex-direction: column; gap: 10px; }
+html[data-game="spin-sip"] .ss-streak { display: flex; flex-direction: column; align-items: center; padding: 8px 14px 10px; border: 3px solid var(--line); border-radius: 12px; background: var(--red); color: #fff; text-align: center; line-height: 1.25; font-weight: 800; }
+html[data-game="spin-sip"] .ss-streak b { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; color: #ffd66b; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-prizes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+html[data-game="spin-sip"] .ss-prize { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px 10px; border: 3px solid var(--line); border-bottom: 9px solid #d79c63; border-radius: 10px; background: var(--card); box-shadow: 0 3px 0 var(--line); }
+html[data-game="spin-sip"] .ss-prize.star { background: #ffe2a0; }
+html[data-game="spin-sip"] .ss-prize.gone { background: #d8c4a8; }
+html[data-game="spin-sip"] .ss-prize-art { flex: none; width: 66px; }
+html[data-game="spin-sip"] .ss-prize-art svg { display: block; width: 100%; height: auto; }
+html[data-game="spin-sip"] .ss-prize-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; font-weight: 600; }
+html[data-game="spin-sip"] .ss-prize-title { font-family: var(--font-display); font-weight: 400; color: var(--red); }
+html[data-game="spin-sip"] .ss-prize-who { display: flex; align-items: center; gap: 6px; font-weight: 900; }
+html[data-game="spin-sip"] .ss-prize-who > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+html[data-game="spin-sip"] .ss-prize .avatar { border-radius: 7px; border: 2px solid var(--line); box-shadow: none; }
+html[data-game="spin-sip"] .ss-prize small { font-size: .85rem; color: #6b2f20; }
+
+/* ---- landscape phones: attraction left, everything else right ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="spin-sip"] .mbar { background: none; }
+  html[data-game="spin-sip"] .gamepage-body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: 10px 14px; align-content: start; align-items: center; max-width: 760px; }
+  html[data-game="spin-sip"] .gamepage-body > * { min-width: 0; }
+  html[data-game="spin-sip"] :is(.gamepage-top > div:last-child, .gamepage-body > .panel) { grid-column: 1 / -1; }
+  html[data-game="spin-sip"] .match { background: #3c1610; }
+  html[data-game="spin-sip"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="spin-sip"] .strip { background: none; }
+  html[data-game="spin-sip"] .ss { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px 12px; padding: 20px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  html[data-game="spin-sip"] .ss::before { height: 16px; background-size: 68px 16px; }
+  html[data-game="spin-sip"] .ss-stage { grid-area: 1 / 1 / -1 / 2; margin-top: -4px; }
+  html[data-game="spin-sip"] .ss-sign { grid-area: 1 / 2; align-self: start; justify-self: stretch; }
+  html[data-game="spin-sip"] .ss-foot { grid-area: 2 / 2; align-self: end; }
+  html[data-game="spin-sip"] .ss-tools { grid-area: 3 / 2; }
+  html[data-game="spin-sip"] .ss-sheet { left: auto; right: calc(8px + env(safe-area-inset-right)); width: 50%; z-index: 4; top: 18px; bottom: calc(10px + env(safe-area-inset-bottom)); height: fit-content; max-height: calc(100% - 30px); margin: auto 0 0; }
+  html[data-game="spin-sip"] .ss-card-title { font-size: 1.05rem; padding: 3px 12px 4px; }
+  html[data-game="spin-sip"] .ss-card-body { padding: 4px 10px 5px; gap: 4px; }
+  html[data-game="spin-sip"] .ss-card-text { font-size: 1.02rem; line-height: 1.22; }
+  html[data-game="spin-sip"] .ss-sheet .btn.big { min-height: 48px; font-size: 1rem; }
+  html[data-game="spin-sip"] .ss-drinker { padding: 2px 5px; }
+  html[data-game="spin-sip"] .ss-card-foot { padding: 2px 10px 9px; }
+  html[data-game="spin-sip"] .ss.over { display: flex; }
+  html[data-game="spin-sip"] .modal.results :is(.modal-head, .modal-foot) { padding-top: 6px; padding-bottom: 6px; }
+  html[data-game="spin-sip"] .ss-streak { padding: 4px 12px 5px; }
+  html[data-game="spin-sip"] .ss.over .ss-sign { align-self: center; }
+}

@@ -50,7 +50,8 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
   - Ring of Rules: done (2026-12-24). Oak tavern table: touch any card in the ring to pull it, a tankard fills with every king, house
     rules are carved on a board you can always open. The host may tap for a player who is away. Only the slots left in the ring are
     public, never the order of the deck. Not tried: real phones, sounds by ear.
-  - Spin & Sip: in progress (2026-12-24).
+  - Spin & Sip: done (2026-12-24). Fairground stall: new `spinning` phase (host-timed, so no screen shows the result early), swipe sets the
+    spin's look only, card slides over the attraction, prize board with the longest lucky streak; shorter wedge names, rule bugs fixed.
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.

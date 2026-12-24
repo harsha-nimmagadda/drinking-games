@@ -1,9 +1,8 @@
-import { thirstiest } from '../outcome';
-import { eligible, pickPrompt } from '../../drink/content';
+import { eligible } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
-import { DEFAULT_RULES, LEVELS, parseRules, type Level, type NightRules } from '../../drink/night';
+import { DEFAULT_RULES, parseRules, type Level, type NightRules } from '../../drink/night';
 import { makeRng, shuffle } from '../rng';
-import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
+import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Rng, Seat, ViewSummary } from '../types';
 import { bool, isInt, isIntArray, isObj, isStr, pick } from '../util';
 import { BOTTLE_BY_ID, BOTTLE_PROMPTS, type BottlePrompt } from './bottle';
 import { WEDGE_BY_ID, WEDGES, type WedgePrompt } from './wedges';
@@ -48,20 +47,38 @@ export function scheduledLevel(round: number, rounds: RoundsOpt, maxLevel: Level
 
 // ---- state & actions --------------------------------------------------------------------------
 
-export type Phase = 'ready' | 'resolve' | 'over';
+export type Phase = 'ready' | 'spinning' | 'resolve' | 'over';
 export type GlassState = 'closed' | 'safe' | 'loaded';
 export type EndReason = 'rounds' | 'ended' | 'empty' | 'left';
+/** How a turn ended. 'dodged': a safe or a "double" wedge. */
+export type Did = 'drank' | 'done' | 'dodged' | 'skipped' | 'left';
 
-export interface RoulettePick {
+export interface Hit {
   seat: Seat;
-  index: number;
-  loaded: boolean;
+  /** What they took (water when they swapped). */
   drink: Drink;
 }
+
+/** The turn that just finished, so the next screen can still say what happened. */
+export interface LastTurn {
+  /** Whose turn it was; for 'left' whoever walked away. */
+  seat: Seat;
+  did: Did;
+  cardId: string | null;
+  glass: number | null;
+  loaded: boolean;
+  hits: Hit[];
+}
+
+/** Per-seat counters. `lucky` is the current run of spins dodged (or safe glasses), `best` the longest one. */
+export const STAT_KEYS = ['shots', 'finishes', 'waters', 'hits', 'lucky', 'best', 'done', 'refused', 'given', 'bells'] as const;
+export type StatKey = (typeof STAT_KEYS)[number];
+export type Stats = Record<StatKey, number[]>;
 
 export interface SpinState {
   n: number;
   rng: number;
+  pass: boolean;
   settings: SpinSettings;
   round: number;
   turnCount: number;
@@ -71,47 +88,72 @@ export interface SpinState {
   level: Level;
   levelOffset: number;
   spinSeq: number;
+  /** Degrees off the middle of the wedge, so the wheel never stops dead centre. */
   spinJitter: number;
+  /** Swipe strength 0..1 with its direction as the sign: how the spin looks on every phone, never where it stops. */
+  flick: number;
+  spinUntil: number;
   doubleNext: boolean;
+  /** This turn's drink was doubled. */
+  doubled: boolean;
   wheel: string[] | null;
   landedIndex: number | null;
   target: Seat | null;
   pickedTarget: Seat | null;
   cardId: string | null;
   cardDrink: Drink | null;
+  /** Drinkers of this turn who take water instead. */
+  water: Seat[];
+  /** Cards that came up, each once, the most recent last. */
   usedIds: string[];
   glasses: GlassState[] | null;
+  takenBy: (Seat | null)[];
+  /** The glass being lifted right now: its result is public only once it is empty. */
+  picked: number | null;
   loadedIndex: number;
   loadedGlass: number | null;
-  lastRoulette: RoulettePick | null;
+  last: LastTurn | null;
   drinks: number[];
+  stats: Stats;
   gone: boolean[];
   endReason: EndReason | null;
 }
 
 export type SpinAction =
-  | { t: 'spin' }
+  | { t: 'spin'; flick?: number }
+  /** One phone only: the spin has come to rest on screen. */
+  | { t: 'settled' }
   | { t: 'pickGlass'; index: number; water?: boolean }
   | { t: 'pickTarget'; target: Seat }
-  | { t: 'confirm'; water?: Seat[] }
+  /** Swap your own drink of this turn for water (or back). */
+  | { t: 'water'; on: boolean }
+  | { t: 'confirm' }
   | { t: 'done' }
-  | { t: 'refuse'; water?: Seat[] }
+  | { t: 'refuse' }
   | { t: 'level'; delta: 1 | -1 }
   | { t: 'end' };
 
-function parseSeatList(x: unknown): Seat[] | null {
-  if (x === undefined) return [];
-  if (!isIntArray(x, null, 0, 15) || x.length > 16) return null;
-  return [...new Set(x)];
-}
+/** How long a spin lasts for a swipe strength. The UI animates exactly this long. */
+export const spinMs = (flick: number): number => Math.round(2600 + 2000 * Math.min(1, Math.abs(flick)));
+/** The card may come up a moment after everything has stopped. */
+const SETTLE_MS = 150;
+/** Lifting a mystery glass, before anybody knows. */
+export const LIFT_MS = 900;
 
 export function parseAction(x: unknown): SpinAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
   switch (x.t) {
-    case 'spin':
+    case 'settled':
+    case 'confirm':
     case 'done':
+    case 'refuse':
     case 'end':
       return { t: x.t };
+    case 'spin': {
+      if (x.flick === undefined) return { t: 'spin' };
+      if (!isFlick(x.flick)) return null;
+      return { t: 'spin', flick: Math.round(x.flick * 100) / 100 };
+    }
     case 'pickGlass': {
       if (!isInt(x.index, 0, 5)) return null;
       if (x.water !== undefined && typeof x.water !== 'boolean') return null;
@@ -119,23 +161,16 @@ export function parseAction(x: unknown): SpinAction | null {
     }
     case 'pickTarget':
       return isInt(x.target, 0, 15) ? { t: 'pickTarget', target: x.target } : null;
-    case 'confirm': {
-      const water = parseSeatList(x.water);
-      if (water === null) return null;
-      return { t: 'confirm', water };
-    }
-    case 'refuse': {
-      if (typeof x.water === 'boolean') return x.water ? { t: 'refuse', water: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } : { t: 'refuse' };
-      const water = parseSeatList(x.water);
-      if (water === null) return null;
-      return { t: 'refuse', water };
-    }
+    case 'water':
+      return typeof x.on === 'boolean' ? { t: 'water', on: x.on } : null;
     case 'level':
       return x.delta === 1 || x.delta === -1 ? { t: 'level', delta: x.delta } : null;
     default:
       return null;
   }
 }
+
+const isFlick = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1;
 
 // ---- views ------------------------------------------------------------------------------------
 
@@ -151,17 +186,23 @@ export interface SpinPub {
   maxLevel: Level;
   spinSeq: number;
   spinJitter: number;
+  flick: number;
   doubleNext: boolean;
+  doubled: boolean;
   wheel: string[] | null;
   landedIndex: number | null;
   target: Seat | null;
   pickedTarget: Seat | null;
   cardId: string | null;
   cardDrink: Drink | null;
+  water: Seat[];
   glasses: GlassState[] | null;
+  takenBy: (Seat | null)[];
+  picked: number | null;
   loadedGlass: number | null;
-  lastRoulette: RoulettePick | null;
+  last: LastTurn | null;
   drinks: number[];
+  stats: Stats;
   gone: boolean[];
   endReason: EndReason | null;
 }
@@ -169,6 +210,9 @@ export interface SpinPub {
 export type SpinPriv = null;
 export type SpinView = PartyView<SpinPub, SpinPriv>;
 
+const copyStats = (st: Stats): Stats => Object.fromEntries(STAT_KEYS.map((k) => [k, st[k].slice()])) as Stats;
+
+/** Never contains `loadedIndex`, the rng or `usedIds`: nobody, the host's own screen included, can tell the loaded glass. */
 export function publicView(s: SpinState): SpinPub {
   return {
     n: s.n,
@@ -182,18 +226,24 @@ export function publicView(s: SpinState): SpinPub {
     maxLevel: s.settings.night.level,
     spinSeq: s.spinSeq,
     spinJitter: s.spinJitter,
+    flick: s.flick,
     doubleNext: s.doubleNext,
+    doubled: s.doubled,
     wheel: s.wheel ? s.wheel.slice() : null,
     landedIndex: s.landedIndex,
     target: s.target,
     pickedTarget: s.pickedTarget,
     cardId: s.cardId,
     cardDrink: s.cardDrink,
+    water: s.water.slice(),
     glasses: s.glasses ? s.glasses.slice() : null,
-    // Strictly null unless the loaded glass was just hit in roulette.
+    takenBy: s.takenBy.slice(),
+    picked: s.picked,
+    // Null unless the loaded glass was just picked.
     loadedGlass: s.settings.mode === 'roulette' && s.phase === 'resolve' ? s.loadedGlass : null,
-    lastRoulette: s.lastRoulette,
+    last: s.last,
     drinks: s.drinks.slice(),
+    stats: copyStats(s.stats),
     gone: s.gone.slice(),
     endReason: s.endReason,
   };
@@ -204,9 +254,25 @@ export function privateView(): SpinPriv {
 }
 
 const MODES: readonly SpinMode[] = ['wheel', 'bottle', 'roulette'];
-const PHASES: readonly Phase[] = ['ready', 'resolve', 'over'];
+const PHASES: readonly Phase[] = ['ready', 'spinning', 'resolve', 'over'];
+const DIDS: readonly Did[] = ['drank', 'done', 'dodged', 'skipped', 'left'];
 const GLASS_STATES: readonly GlassState[] = ['closed', 'safe', 'loaded'];
 const END_REASONS: readonly EndReason[] = ['rounds', 'ended', 'empty', 'left'];
+
+function parseLast(x: unknown, n: number): LastTurn | null {
+  if (!isObj(x) || !isInt(x.seat, 0, n - 1) || !DIDS.includes(x.did as Did) || typeof x.loaded !== 'boolean') return null;
+  if (!(x.cardId === null || knownCard(x.cardId)) || !(x.glass === null || isInt(x.glass, 0, 5))) return null;
+  if (!Array.isArray(x.hits) || x.hits.length > n) return null;
+  const hits: Hit[] = [];
+  for (const it of x.hits as unknown[]) {
+    const drink = isObj(it) ? parseDrink(it.drink) : null;
+    if (!isObj(it) || !drink || !isInt(it.seat, 0, n - 1)) return null;
+    hits.push({ seat: it.seat, drink });
+  }
+  return { seat: x.seat, did: x.did as Did, cardId: x.cardId, glass: x.glass, loaded: x.loaded, hits };
+}
+
+const knownCard = (x: unknown): x is string => isStr(x, 64) && (BOTTLE_BY_ID.has(x) || WEDGE_BY_ID.has(x));
 
 export function parseView(x: unknown): SpinView | null {
   if (!isObj(x) || !isObj(x.pub)) return null;
@@ -225,7 +291,8 @@ export function parseView(x: unknown): SpinView | null {
   if (!isInt(p.maxLevel, 1, 4) || !isInt(p.level, 1, p.maxLevel)) return null;
   if (!isInt(p.spinSeq, 0, 1_000_000)) return null;
   if (!isInt(p.spinJitter, -12, 12)) return null;
-  if (typeof p.doubleNext !== 'boolean') return null;
+  if (!isFlick(p.flick)) return null;
+  if (typeof p.doubleNext !== 'boolean' || typeof p.doubled !== 'boolean') return null;
 
   let wheel: string[] | null = null;
   if (p.wheel !== null) {
@@ -241,7 +308,7 @@ export function parseView(x: unknown): SpinView | null {
 
   let cardId: string | null = null;
   if (p.cardId !== null) {
-    if (!isStr(p.cardId, 64) || (!BOTTLE_BY_ID.has(p.cardId) && !WEDGE_BY_ID.has(p.cardId))) return null;
+    if (!knownCard(p.cardId)) return null;
     cardId = p.cardId;
   }
 
@@ -264,15 +331,23 @@ export function parseView(x: unknown): SpinView | null {
     if (mode !== 'roulette' || phase !== 'resolve' || !isInt(p.loadedGlass, 0, 5)) return null;
   }
 
-  let lastRoulette: RoulettePick | null = null;
-  if (p.lastRoulette !== null) {
-    const lr = p.lastRoulette;
-    if (!isObj(lr) || !isInt(lr.seat, 0, n - 1) || !isInt(lr.index, 0, 5) || typeof lr.loaded !== 'boolean') return null;
-    const d = parseDrink(lr.drink);
-    if (!d) return null;
-    lastRoulette = { seat: lr.seat, index: lr.index, loaded: lr.loaded, drink: d };
+  if (!Array.isArray(p.takenBy) || p.takenBy.length !== 6 || !p.takenBy.every((v) => v === null || isInt(v, 0, n - 1))) return null;
+  if (!(p.picked === null || isInt(p.picked, 0, 5))) return null;
+  if (!isIntArray(p.water, null, 0, n - 1) || p.water.length > n) return null;
+
+  let last: LastTurn | null = null;
+  if (p.last !== null) {
+    last = parseLast(p.last, n);
+    if (!last) return null;
   }
 
+  if (!isObj(p.stats)) return null;
+  const stats = {} as Stats;
+  for (const k of STAT_KEYS) {
+    const v = p.stats[k];
+    if (!isIntArray(v, n, 0, 100_000)) return null;
+    stats[k] = v;
+  }
   if (!isIntArray(p.drinks, n, 0, 100_000)) return null;
   if (!Array.isArray(p.gone) || p.gone.length !== n || !p.gone.every((v) => typeof v === 'boolean')) return null;
   if (!(p.endReason === null || END_REASONS.includes(p.endReason as EndReason))) return null;
@@ -290,17 +365,23 @@ export function parseView(x: unknown): SpinView | null {
       maxLevel: p.maxLevel as Level,
       spinSeq: p.spinSeq,
       spinJitter: p.spinJitter,
+      flick: p.flick,
       doubleNext: p.doubleNext,
+      doubled: p.doubled,
       wheel,
       landedIndex: p.landedIndex,
       target: p.target,
       pickedTarget: p.pickedTarget,
       cardId,
       cardDrink,
+      water: p.water,
       glasses,
+      takenBy: p.takenBy as (Seat | null)[],
+      picked: p.picked,
       loadedGlass: p.loadedGlass,
-      lastRoulette,
+      last,
       drinks: p.drinks,
+      stats,
       gone: p.gone,
       endReason: p.endReason as EndReason | null,
     },
@@ -316,83 +397,43 @@ function filterWedges(rules: NightRules, players: number): WedgePrompt[] {
   return base.filter((w) => !w.shotsOnly && w.drink?.k !== 'shot' && w.drink?.k !== 'finish');
 }
 
-function drawWheel(
-  rules: NightRules,
-  players: number,
-  targetLevel: Level,
-  usedIds: readonly string[],
-  rng: ReturnType<typeof makeRng>,
-): string[] {
+/** Cards that have not come up yet in random order, then the others, the one that came up longest ago first. */
+function freshFirst<T extends { id: string }>(list: readonly T[], used: readonly string[], rng: Rng): T[] {
+  const at = new Map(used.map((id, i) => [id, i]));
+  return [...shuffle(list.filter((c) => !at.has(c.id)), rng), ...list.filter((c) => at.has(c.id)).sort((a, b) => at.get(a.id)! - at.get(b.id)!)];
+}
+
+/** `usedIds` with `id` as the most recent one. */
+const markUsed = (used: readonly string[], id: string): string[] => [...used.filter((u) => u !== id), id];
+
+function drawWheel(rules: NightRules, players: number, level: Level, used: readonly string[], rng: Rng): string[] {
   const pool = filterWedges(rules, players);
   if (pool.length === 0) return [];
-  const recent = new Set(usedIds.slice(-24));
-
-  const atTarget = pool.filter((w) => w.level === targetLevel);
-  const below = pool.filter((w) => w.level < targetLevel);
-  const above = pool.filter((w) => w.level > targetLevel);
-
-  const pickFreshThenStale = (list: WedgePrompt[]): WedgePrompt[] => [
-    ...shuffle(list.filter((w) => !recent.has(w.id)), rng),
-    ...shuffle(list.filter((w) => recent.has(w.id)), rng),
-  ];
-
-  const orderedAt = pickFreshThenStale(atTarget);
-  const orderedBelow = pickFreshThenStale(below);
-  const orderedAbove = pickFreshThenStale(above);
-
-  const chosen: WedgePrompt[] = [];
-  const seen = new Set<string>();
-  const take = (src: WedgePrompt[], limit: number) => {
-    for (const w of src) {
-      if (chosen.length >= limit || chosen.length >= 12) break;
-      if (seen.has(w.id)) continue;
-      seen.add(w.id);
-      chosen.push(w);
-    }
-  };
-
-  // Bias toward the current ramped level (~7 wedges at targetLevel, rest mixed below/above).
-  take(orderedAt, targetLevel > 1 && orderedBelow.length >= 4 ? 8 : 12);
-  take(orderedBelow, 12);
-  take(orderedAt, 12);
-  take(orderedAbove, 12);
-
-  while (chosen.length < 12) {
-    chosen.push(pool[rng.int(pool.length)]!);
-  }
+  const at = freshFirst(pool.filter((w) => w.level === level), used, rng);
+  const below = freshFirst(pool.filter((w) => w.level < level), used, rng);
+  // Above tonight's dial only when there is nothing else at all.
+  const above = freshFirst(pool.filter((w) => w.level > level), used, rng);
+  // About two thirds from the current level, the rest milder.
+  const first = below.length >= 4 ? 8 : 12;
+  const chosen = [...at.slice(0, first), ...below, ...at.slice(first), ...above].slice(0, 12);
+  while (chosen.length < 12) chosen.push(pool[rng.int(pool.length)]!);
   return shuffle(chosen, rng).map((w) => w.id);
 }
 
-function drawBottleCard(
-  rules: NightRules,
-  players: number,
-  targetLevel: Level,
-  usedIds: readonly string[],
-  rng: ReturnType<typeof makeRng>,
-): { card: BottlePrompt | undefined; resetUsed: boolean } {
-  const eligibleAll = eligible(BOTTLE_PROMPTS, rules, { players }).filter(
-    (b) => rules.shots || (!b.shotsOnly && b.drink?.k !== 'shot' && b.drink?.k !== 'finish'),
-  );
-  if (eligibleAll.length === 0) return { card: undefined, resetUsed: false };
-
-  const order: Level[] = [targetLevel];
-  for (let l = targetLevel - 1; l >= 1; l--) order.push(l as Level);
-  for (let l = targetLevel + 1; l <= rules.level; l++) order.push(l as Level);
-
-  for (const lvl of order) {
-    const pool = eligibleAll.filter((b) => b.level === lvl);
-    const picked = pickPrompt(rng, pool, usedIds);
-    if (picked) return { card: picked, resetUsed: false };
+function drawBottleCard(rules: NightRules, players: number, level: Level, used: readonly string[], rng: Rng): BottlePrompt | undefined {
+  const pool = eligible(BOTTLE_PROMPTS, rules, { players }).filter((b) => rules.shots || (!b.shotsOnly && b.drink?.k !== 'shot' && b.drink?.k !== 'finish'));
+  const seen = new Set(used);
+  // The current level first, then milder cards that have not come up yet.
+  for (let l = level; l >= 1; l--) {
+    const fresh = pool.filter((b) => b.level === l && !seen.has(b.id));
+    if (fresh.length > 0) return fresh[rng.int(fresh.length)];
   }
-
-  // Deck exhausted (e.g. long endless game): recycle keeping the last 4 out.
-  const keepRecent = usedIds.slice(-4);
-  for (const lvl of order) {
-    const pool = eligibleAll.filter((b) => b.level === lvl);
-    const picked = pickPrompt(rng, pool, keepRecent) ?? pickPrompt(rng, pool, []);
-    if (picked) return { card: picked, resetUsed: true };
+  // All seen: the older half of the current level goes round again.
+  for (let l = level; l >= 1; l--) {
+    const old = freshFirst(pool.filter((b) => b.level === l), used, rng);
+    if (old.length > 0) return old[rng.int(Math.ceil(old.length / 2))];
   }
-  return { card: eligibleAll[rng.int(eligibleAll.length)], resetUsed: true };
+  return freshFirst(pool, used, rng)[0];
 }
 
 // ---- shared table helpers ---------------------------------------------------------------------
@@ -413,37 +454,56 @@ export function neighbourSeat(n: number, gone: readonly boolean[], actor: Seat, 
   return live[(idx + delta + live.length) % live.length]!;
 }
 
-/** Resolve which seats drink for an active Wheel spin. */
-export function wheelDrinkers(p: SpinPub): Seat[] {
-  if (p.mode !== 'wheel' || p.phase !== 'resolve' || !p.wheel || p.landedIndex === null) return [];
-  const wedgeId = p.wheel[p.landedIndex];
-  const wedge = wedgeId ? WEDGE_BY_ID.get(wedgeId) : undefined;
-  if (!wedge) return [];
-  const live = liveSeatsList(p.n, p.gone);
-  switch (wedge.kind) {
+/** The card of the current turn, whichever attraction it comes from. */
+export const wedgeOf = (p: Pick<SpinPub, 'mode' | 'cardId'>): WedgePrompt | undefined => (p.mode === 'wheel' && p.cardId ? WEDGE_BY_ID.get(p.cardId) : undefined);
+export const bottleOf = (p: Pick<SpinPub, 'mode' | 'cardId'>): BottlePrompt | undefined => (p.mode === 'bottle' && p.cardId ? BOTTLE_BY_ID.get(p.cardId) : undefined);
+
+/** A card you can do instead of drinking. */
+export const isChallenge = (p: Pick<SpinPub, 'mode' | 'cardId'>): boolean => {
+  const card = bottleOf(p);
+  return wedgeOf(p)?.kind === 'challenge' || (!!card && card.kind !== 'drink');
+};
+
+/** The seat everybody waits for (nobody while something spins). */
+export function decider(p: Pick<SpinPub, 'mode' | 'phase' | 'actor' | 'target'>): Seat | null {
+  if (p.phase === 'over' || p.phase === 'spinning') return null;
+  return p.mode === 'bottle' && p.phase === 'resolve' ? p.target : p.actor;
+}
+
+/** Who drinks this turn; for a challenge, who drinks if it is refused. */
+export function drinkersOf(p: Pick<SpinPub, 'n' | 'gone' | 'mode' | 'phase' | 'actor' | 'target' | 'pickedTarget' | 'cardId'>): Seat[] {
+  if (p.phase !== 'resolve') return [];
+  const only = (...seats: (Seat | null)[]) => [...new Set(seats)].filter((x): x is Seat => x !== null && !p.gone[x]);
+  if (p.mode === 'roulette') return only(p.actor);
+  if (p.mode === 'bottle') return only(p.target, bottleOf(p)?.bothOnRefuse ? p.actor : null);
+  switch (wedgeOf(p)?.kind) {
     case 'self':
     case 'challenge':
-      return p.gone[p.actor] ? [] : [p.actor];
+      return only(p.actor);
     case 'left':
       return [neighbourSeat(p.n, p.gone, p.actor, -1)];
     case 'right':
       return [neighbourSeat(p.n, p.gone, p.actor, 1)];
     case 'everyone':
-      return live;
+      return liveSeatsList(p.n, p.gone);
     case 'target':
-      return p.target !== null && !p.gone[p.target] ? [p.target] : [];
-    case 'both': {
-      const out: Seat[] = [];
-      if (!p.gone[p.actor]) out.push(p.actor);
-      if (p.target !== null && !p.gone[p.target] && p.target !== p.actor) out.push(p.target);
-      return out;
-    }
+      return only(p.target);
+    case 'both':
+      return only(p.actor, p.target);
     case 'pick':
-      return p.pickedTarget !== null && !p.gone[p.pickedTarget] ? [p.pickedTarget] : [];
-    case 'safe':
-    case 'double':
+      return only(p.pickedTarget);
+    default:
       return [];
   }
+}
+
+/** May the spinner send the drink of a "pick" wedge to `seat`? */
+export function canPick(p: Pick<SpinPub, 'gone' | 'mode' | 'actor' | 'target' | 'cardId'>, seat: Seat): boolean {
+  const wedge = wedgeOf(p);
+  if (wedge?.kind !== 'pick' || p.gone[seat] !== false) return false;
+  const rule = wedge.pickRule ?? 'other';
+  if (rule === 'pair') return seat === p.actor || seat === p.target;
+  return rule === 'any' || seat !== p.actor;
 }
 
 function clampLevel(l: number, maxLevel: Level): Level {
@@ -458,112 +518,118 @@ function nextSeatInRound(n: number, from: Seat, gone: readonly boolean[], acted:
   return null;
 }
 
-function applyDouble(d: Drink, doubleNext: boolean): { drink: Drink; consumed: boolean } {
-  if (!doubleNext || d.k === 'water') return { drink: d, consumed: false };
-  if (d.k === 'sip') return { drink: { k: 'sip', n: Math.min(20, d.n * 2) }, consumed: true };
-  if (d.k === 'shot') return { drink: { k: 'sip', n: 8 }, consumed: true };
-  return { drink: d, consumed: true };
+/** "Finish your drink" cannot be doubled: the double waits for the next drink. */
+function applyDouble(d: Drink, doubleNext: boolean): { drink: Drink; doubled: boolean } {
+  if (!doubleNext || d.k === 'water' || d.k === 'finish') return { drink: d, doubled: false };
+  return { drink: { k: 'sip', n: Math.min(20, drinkUnits(d) * 2) }, doubled: true };
 }
 
-function rouletteSafeDrink(rules: NightRules): Drink {
+export function rouletteSafeDrink(rules: NightRules): Drink {
   return scaleDrink({ k: 'sip', n: 1 }, rules);
 }
 
-function rouletteLoadedDrink(rules: NightRules): Drink {
+export function rouletteLoadedDrink(rules: NightRules): Drink {
   return rules.shots ? scaleDrink({ k: 'shot' }, rules) : scaleDrink({ k: 'sip', n: 5 }, rules);
 }
 
-function resetRouletteRing(rng: ReturnType<typeof makeRng>): { glasses: GlassState[]; loadedIndex: number } {
-  return {
-    glasses: Array<GlassState>(6).fill('closed'),
-    loadedIndex: rng.int(6),
-  };
+/** Six full glasses on the shelf, one of them loaded. */
+function fillShelf(s: SpinState): SpinState {
+  const rng = makeRng(s.rng);
+  const loadedIndex = rng.int(6);
+  return { ...s, rng: rng.state(), glasses: Array<GlassState>(6).fill('closed'), takenBy: Array<null>(6).fill(null), loadedIndex, loadedGlass: null };
+}
+
+const CLEARED = {
+  landedIndex: null,
+  target: null,
+  pickedTarget: null,
+  cardId: null,
+  cardDrink: null,
+  water: [] as Seat[],
+  doubled: false,
+  picked: null,
+  loadedGlass: null,
+} satisfies Partial<SpinState>;
+
+const over = (s: SpinState, endReason: EndReason): SpinState => ({ ...s, ...CLEARED, phase: 'over', endReason });
+
+/** Writes the turn into the books (drinks, counters, lucky runs) and moves on. */
+function closeTurn(s: SpinState, did: Did, drinkers: readonly Seat[] = [], extra: { glass?: number; loaded?: boolean; drink?: Drink } = {}): SpinState {
+  const amount = extra.drink ?? s.cardDrink ?? { k: 'sip', n: 2 };
+  const hits = drinkers.map((seat): Hit => ({ seat, drink: s.water.includes(seat) ? { k: 'water' } : amount }));
+  const drinks = s.drinks.slice();
+  const stats = copyStats(s.stats);
+  const shelf = s.settings.mode === 'roulette';
+  for (const { seat, drink } of hits) {
+    drinks[seat]! += drinkUnits(drink);
+    if (drink.k === 'shot') stats.shots[seat]!++;
+    else if (drink.k === 'finish') stats.finishes[seat]!++;
+    else if (drink.k === 'water') stats.waters[seat]!++;
+    if (!shelf) stats.hits[seat]!++;
+  }
+  if (did === 'drank' || did === 'done' || did === 'dodged') {
+    // Luck: spins that did not make you drink, or your own safe glasses.
+    for (const seat of shelf ? [s.actor] : liveSeats(s)) {
+      const unlucky = shelf ? !!extra.loaded : hits.some((x) => x.seat === seat);
+      stats.lucky[seat] = unlucky ? 0 : stats.lucky[seat]! + 1;
+      stats.best[seat] = Math.max(stats.best[seat]!, stats.lucky[seat]!);
+    }
+    if (extra.loaded) stats.bells[s.actor]!++;
+    const by = s.settings.mode === 'bottle' && s.target !== null ? s.target : s.actor;
+    if (did === 'done') stats.done[by]!++;
+    else if (did === 'drank' && isChallenge({ mode: s.settings.mode, cardId: s.cardId })) stats.refused[by]!++;
+    const wedge = wedgeOf({ mode: s.settings.mode, cardId: s.cardId });
+    if (wedge?.kind === 'pick' && (wedge.pickRule ?? 'other') === 'other') stats.given[s.actor]!++;
+  }
+  const last: LastTurn = { seat: s.actor, did, cardId: s.cardId, glass: extra.glass ?? null, loaded: !!extra.loaded, hits };
+  return advanceTurn({ ...s, drinks, stats, last });
+}
+
+/** The turn is called off (skipped, or somebody left): nobody drinks, and a double that was in play is not lost. */
+function voidTurn(s: SpinState, did: 'skipped' | 'left', seat: Seat): SpinState {
+  let next: SpinState = { ...s, doubleNext: s.doubleNext || s.doubled };
+  if (s.settings.mode === 'roulette' && s.phase === 'resolve') next = fillShelf(next);
+  const closed = closeTurn({ ...next, cardId: s.phase === 'spinning' ? null : s.cardId }, did);
+  return { ...closed, last: { ...closed.last!, seat } };
 }
 
 function advanceTurn(s: SpinState): SpinState {
   const acted = s.actedInRound.slice();
   acted[s.actor] = true;
-  const nextTurnCount = s.turnCount + 1;
+  const base: SpinState = { ...s, ...CLEARED, turnCount: s.turnCount + 1, actedInRound: acted };
 
-  let nextRound = s.round;
-  let nextActed = acted;
-  let nextActor = nextSeatInRound(s.n, s.actor, s.gone, acted);
-
-  if (nextActor === null) {
-    if (s.settings.rounds !== 'endless' && s.round >= s.settings.rounds) {
-      return {
-        ...s,
-        turnCount: nextTurnCount,
-        actedInRound: acted,
-        phase: 'over',
-        landedIndex: null,
-        target: null,
-        pickedTarget: null,
-        cardId: null,
-        cardDrink: null,
-        loadedGlass: null,
-        endReason: 'rounds',
-      };
-    }
-    nextRound = s.round + 1;
-    nextActed = Array<boolean>(s.n).fill(false);
-    nextActor = nextSeatInRound(s.n, s.actor, s.gone, nextActed);
-    if (nextActor === null) {
-      return {
-        ...s,
-        turnCount: nextTurnCount,
-        phase: 'over',
-        landedIndex: null,
-        target: null,
-        pickedTarget: null,
-        cardId: null,
-        cardDrink: null,
-        loadedGlass: null,
-        endReason: 'left',
-      };
-    }
+  let actor = nextSeatInRound(s.n, s.actor, s.gone, acted);
+  if (actor === null) {
+    if (s.settings.rounds !== 'endless' && s.round >= s.settings.rounds) return over(base, 'rounds');
+    base.round = s.round + 1;
+    base.actedInRound = Array<boolean>(s.n).fill(false);
+    actor = nextSeatInRound(s.n, s.actor, s.gone, base.actedInRound);
+    if (actor === null) return over(base, 'left');
   }
 
   const maxLevel = s.settings.night.level;
-  const base = scheduledLevel(nextRound, s.settings.rounds, maxLevel, s.settings.ramp);
-  const level = clampLevel(base + s.levelOffset, maxLevel);
+  const level = clampLevel(scheduledLevel(base.round, s.settings.rounds, maxLevel, s.settings.ramp) + s.levelOffset, maxLevel);
   const rng = makeRng(s.rng);
-  const liveCount = liveSeats(s).length;
-  const wheel = s.settings.mode === 'wheel' ? drawWheel(s.settings.night, liveCount, level, s.usedIds, rng) : null;
-
-  return {
-    ...s,
-    rng: rng.state(),
-    round: nextRound,
-    turnCount: nextTurnCount,
-    actor: nextActor,
-    actedInRound: nextActed,
-    phase: 'ready',
-    level,
-    wheel,
-    landedIndex: null,
-    target: null,
-    pickedTarget: null,
-    cardId: null,
-    cardDrink: null,
-    loadedGlass: null,
-  };
+  const wheel = s.settings.mode === 'wheel' ? drawWheel(s.settings.night, liveSeats(s).length, level, s.usedIds, rng) : null;
+  return { ...base, rng: rng.state(), actor, phase: 'ready', level, wheel };
 }
 
 // ---- engine -----------------------------------------------------------------------------------
 
-export function init(players: PlayerInfo[], rawSettings: SpinSettings, seed: number, _now: number, _mode: PlayMode = 'online'): SpinState {
+export function init(players: PlayerInfo[], rawSettings: SpinSettings, seed: number, _now: number, playMode: PlayMode = 'online'): SpinState {
   const n = players.length;
   const settings = parseSettings(rawSettings);
   const rng = makeRng(seed);
   const actor = n > 0 ? rng.int(n) : 0;
   const level = scheduledLevel(1, settings.rounds, settings.night.level, settings.ramp);
   const wheel = settings.mode === 'wheel' ? drawWheel(settings.night, n, level, [], rng) : null;
-  const ring = settings.mode === 'roulette' ? resetRouletteRing(rng) : { glasses: null, loadedIndex: 0 };
+  const zero = () => Array<number>(n).fill(0);
 
-  return {
+  const s: SpinState = {
+    ...CLEARED,
     n,
     rng: rng.state(),
+    pass: playMode === 'pass',
     settings,
     round: 1,
     turnCount: 0,
@@ -574,25 +640,37 @@ export function init(players: PlayerInfo[], rawSettings: SpinSettings, seed: num
     levelOffset: 0,
     spinSeq: 0,
     spinJitter: 0,
+    flick: 0,
+    spinUntil: 0,
     doubleNext: false,
     wheel,
-    landedIndex: null,
-    target: null,
-    pickedTarget: null,
-    cardId: null,
-    cardDrink: null,
     usedIds: [],
-    glasses: ring.glasses,
-    loadedIndex: ring.loadedIndex,
-    loadedGlass: null,
-    lastRoulette: null,
-    drinks: Array<number>(n).fill(0),
+    glasses: null,
+    takenBy: Array<null>(6).fill(null),
+    loadedIndex: 0,
+    last: null,
+    drinks: zero(),
+    stats: Object.fromEntries(STAT_KEYS.map((k) => [k, zero()])) as Stats,
     gone: Array<boolean>(n).fill(false),
     endReason: null,
   };
+  return settings.mode === 'roulette' ? fillShelf(s) : s;
 }
 
-export function apply(s: SpinState, seat: Seat, a: SpinAction, _now: number): SpinState | null {
+/** Everything has come to rest: show the card, or what was in the glass. */
+function settle(s: SpinState): SpinState {
+  if (s.picked === null || !s.glasses) return { ...s, phase: 'resolve' };
+  const loaded = s.picked === s.loadedIndex;
+  const glasses = s.glasses.slice();
+  const takenBy = s.takenBy.slice();
+  glasses[s.picked] = loaded ? 'loaded' : 'safe';
+  takenBy[s.picked] = s.actor;
+  const next: SpinState = { ...s, glasses, takenBy };
+  if (loaded) return { ...next, phase: 'resolve', picked: null, loadedGlass: s.picked, cardDrink: rouletteLoadedDrink(s.settings.night) };
+  return closeTurn(next, 'drank', [s.actor], { glass: s.picked, drink: rouletteSafeDrink(s.settings.night) });
+}
+
+export function apply(s: SpinState, seat: Seat, a: SpinAction, now: number): SpinState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat] || s.phase === 'over') return null;
   const mode = s.settings.mode;
 
@@ -602,362 +680,171 @@ export function apply(s: SpinState, seat: Seat, a: SpinAction, _now: number): Sp
       const rng = makeRng(s.rng);
       const live = liveSeats(s);
       const others = live.filter((i) => i !== s.actor);
-      if (others.length === 0) {
-        return { ...s, phase: 'over', endReason: 'left' };
-      }
+      if (others.length === 0) return over(s, 'left');
+      const target = others[rng.int(others.length)]!;
+      const flick = a.flick || 0.35 + rng.int(30) / 100;
+      const spin = { phase: 'spinning' as const, spinSeq: s.spinSeq + 1, flick, spinUntil: now + spinMs(flick) + SETTLE_MS, target, pickedTarget: null, water: [], last: null };
 
-      if (mode === 'wheel') {
-        const wheel = s.wheel ?? drawWheel(s.settings.night, live.length, s.level, s.usedIds, rng);
-        if (wheel.length < 12) {
-          return { ...s, rng: rng.state(), phase: 'over', endReason: 'empty' };
-        }
-        const landedIndex = rng.int(12);
-        const wedgeId = wheel[landedIndex]!;
-        const wedge = WEDGE_BY_ID.get(wedgeId);
-        if (!wedge) return null;
-
-        const target = others[rng.int(others.length)]!;
-        const rawBase = wedge.kind === 'safe' || wedge.kind === 'double' ? null : (wedge.drink ?? { k: 'sip', n: 2 });
-        let cardDrink: Drink | null = rawBase ? scaleDrink(rawBase, s.settings.night) : null;
-        let nextDouble = s.doubleNext;
-        if (cardDrink) {
-          const doubled = applyDouble(cardDrink, s.doubleNext);
-          cardDrink = doubled.drink;
-          if (doubled.consumed) nextDouble = false;
-        }
-        if (wedge.kind === 'double') nextDouble = true;
-
-        const spinJitter = rng.int(19) - 9; // -9..+9 deg inside the 30-deg wedge
-        const nextUsed = [...s.usedIds, wedge.id].slice(-48);
-
+      if (mode === 'bottle') {
+        const card = drawBottleCard(s.settings.night, live.length, s.level, s.usedIds, rng);
+        if (!card) return over(s, 'empty');
         return {
           ...s,
+          ...spin,
           rng: rng.state(),
-          wheel,
-          phase: 'resolve',
-          spinSeq: s.spinSeq + 1,
-          spinJitter,
-          doubleNext: nextDouble,
-          landedIndex,
-          target,
-          pickedTarget: null,
-          cardId: wedge.id,
-          cardDrink,
-          usedIds: nextUsed,
+          spinJitter: 0,
+          cardId: card.id,
+          cardDrink: scaleDrink(card.drink ?? { k: 'sip', n: 2 }, s.settings.night),
+          usedIds: markUsed(s.usedIds, card.id),
         };
       }
 
-      // mode === 'bottle'
-      const target = others[rng.int(others.length)]!;
-      const { card, resetUsed } = drawBottleCard(s.settings.night, live.length, s.level, s.usedIds, rng);
-      if (!card) {
-        return { ...s, rng: rng.state(), phase: 'over', endReason: 'empty' };
-      }
-      const scaled = scaleDrink(card.drink ?? { k: 'sip', n: 2 }, s.settings.night);
-      const usedIds = resetUsed ? [card.id] : [...s.usedIds, card.id];
-
+      if (!s.wheel || s.wheel.length < 12) return over(s, 'empty');
+      const landedIndex = rng.int(12);
+      const wedge = WEDGE_BY_ID.get(s.wheel[landedIndex]!)!;
+      const dry = wedge.kind === 'safe' || wedge.kind === 'double';
+      const shot = dry ? null : applyDouble(scaleDrink(wedge.drink ?? { k: 'sip', n: 2 }, s.settings.night), s.doubleNext);
       return {
         ...s,
+        ...spin,
         rng: rng.state(),
-        phase: 'resolve',
-        spinSeq: s.spinSeq + 1,
-        spinJitter: 0,
-        target,
-        pickedTarget: null,
-        cardId: card.id,
-        cardDrink: scaled,
-        usedIds,
+        spinJitter: rng.int(19) - 9, // the wedge spans -15..+15 degrees
+        doubled: !!shot?.doubled,
+        doubleNext: wedge.kind === 'double' || (s.doubleNext && !shot?.doubled),
+        landedIndex,
+        cardId: wedge.id,
+        cardDrink: shot?.drink ?? null,
+        usedIds: markUsed(s.usedIds, wedge.id),
       };
     }
 
+    case 'settled':
+      return s.pass && s.phase === 'spinning' ? settle(s) : null;
+
     case 'pickGlass': {
-      if (mode !== 'roulette' || s.phase !== 'ready' || seat !== s.actor || !s.glasses) return null;
-      if (s.glasses[a.index] !== 'closed') return null;
-
-      const glasses = s.glasses.slice();
-      if (a.index === s.loadedIndex) {
-        glasses[a.index] = 'loaded';
-        const drink = rouletteLoadedDrink(s.settings.night);
-        return {
-          ...s,
-          phase: 'resolve',
-          glasses,
-          loadedGlass: a.index,
-          cardDrink: drink,
-          lastRoulette: { seat: s.actor, index: a.index, loaded: true, drink },
-        };
-      }
-
-      glasses[a.index] = 'safe';
-      const drink = a.water ? ({ k: 'water' } as Drink) : rouletteSafeDrink(s.settings.night);
-      const drinks = s.drinks.slice();
-      drinks[s.actor] = (drinks[s.actor] ?? 0) + drinkUnits(drink);
-
-      return advanceTurn({
-        ...s,
-        glasses,
-        drinks,
-        lastRoulette: { seat: s.actor, index: a.index, loaded: false, drink },
-      });
+      if (mode !== 'roulette' || s.phase !== 'ready' || seat !== s.actor || s.glasses?.[a.index] !== 'closed') return null;
+      return { ...s, phase: 'spinning', spinSeq: s.spinSeq + 1, spinUntil: now + LIFT_MS, picked: a.index, water: a.water ? [seat] : [], last: null };
     }
 
     case 'pickTarget': {
-      if (mode !== 'wheel' || s.phase !== 'resolve' || seat !== s.actor || s.landedIndex === null || !s.wheel) return null;
-      const wedge = WEDGE_BY_ID.get(s.wheel[s.landedIndex]!);
-      if (!wedge || wedge.kind !== 'pick' || s.pickedTarget !== null) return null;
-      if (a.target < 0 || a.target >= s.n || s.gone[a.target]) return null;
-      const live = liveSeats(s);
-      if ((wedge.pickRule ?? 'other') === 'other' && live.length > 1 && a.target === s.actor) return null;
-      return { ...s, pickedTarget: a.target };
+      if (s.phase !== 'resolve' || seat !== s.actor || s.pickedTarget !== null) return null;
+      if (!canPick(publicView(s), a.target)) return null;
+      return { ...s, pickedTarget: a.target, water: [] };
     }
 
-    case 'confirm': {
-      if (s.phase !== 'resolve') return null;
-      const waterSet = new Set((a.water ?? []).filter((i) => i >= 0 && i < s.n && !s.gone[i]));
+    case 'water': {
+      if (!drinkersOf(publicView(s)).includes(seat) || s.water.includes(seat) === a.on) return null;
+      return { ...s, water: a.on ? [...s.water, seat] : s.water.filter((x) => x !== seat) };
+    }
 
-      if (mode === 'wheel') {
-        if (seat !== s.actor || s.landedIndex === null || !s.wheel) return null;
-        const wedge = WEDGE_BY_ID.get(s.wheel[s.landedIndex]!);
-        if (!wedge || wedge.kind === 'challenge') return null;
-        if (wedge.kind === 'pick' && s.pickedTarget === null) return null;
-
-        const drinks = s.drinks.slice();
-        if (s.cardDrink && wedge.kind !== 'safe' && wedge.kind !== 'double') {
-          const units = drinkUnits(s.cardDrink);
-          for (const dSeat of wheelDrinkers(publicView(s))) {
-            if (!waterSet.has(dSeat)) drinks[dSeat] = (drinks[dSeat] ?? 0) + units;
-          }
-        }
-        return advanceTurn({ ...s, drinks });
+    case 'confirm':
+    case 'refuse': {
+      const p = publicView(s);
+      if (s.phase !== 'resolve' || seat !== decider(p) || isChallenge(p) !== (a.t === 'refuse')) return null;
+      const wedge = wedgeOf(p);
+      if (wedge?.kind === 'pick' && s.pickedTarget === null) return null;
+      if (wedge?.kind === 'safe' || wedge?.kind === 'double') return closeTurn(s, 'dodged');
+      if (mode === 'roulette') {
+        const next = closeTurn(s, 'drank', [s.actor], { glass: s.loadedGlass ?? 0, loaded: true });
+        return next.phase === 'over' ? next : fillShelf(next);
       }
-
-      if (mode === 'bottle') {
-        if (seat !== s.target || !s.cardId) return null;
-        const card = BOTTLE_BY_ID.get(s.cardId);
-        if (!card || card.kind !== 'drink') return null;
-        const drinks = s.drinks.slice();
-        if (s.cardDrink && !waterSet.has(s.target)) {
-          drinks[s.target] = (drinks[s.target] ?? 0) + drinkUnits(s.cardDrink);
-        }
-        return advanceTurn({ ...s, drinks });
-      }
-
-      // mode === 'roulette' (after hitting loaded glass)
-      if (seat !== s.actor) return null;
-      const drinks = s.drinks.slice();
-      if (s.cardDrink && !waterSet.has(s.actor)) {
-        drinks[s.actor] = (drinks[s.actor] ?? 0) + drinkUnits(s.cardDrink);
-      }
-      const rng = makeRng(s.rng);
-      const ring = resetRouletteRing(rng);
-      return advanceTurn({
-        ...s,
-        rng: rng.state(),
-        drinks,
-        glasses: ring.glasses,
-        loadedIndex: ring.loadedIndex,
-        loadedGlass: null,
-      });
+      return closeTurn(s, 'drank', drinkersOf(p));
     }
 
     case 'done': {
-      if (s.phase !== 'resolve') return null;
-      if (mode === 'wheel') {
-        if (seat !== s.actor || s.landedIndex === null || !s.wheel) return null;
-        const wedge = WEDGE_BY_ID.get(s.wheel[s.landedIndex]!);
-        if (!wedge || wedge.kind !== 'challenge') return null;
-        return advanceTurn(s);
-      }
-      if (mode === 'bottle') {
-        if (seat !== s.target || !s.cardId) return null;
-        const card = BOTTLE_BY_ID.get(s.cardId);
-        if (!card || card.kind === 'drink') return null;
-        return advanceTurn(s);
-      }
-      return null;
-    }
-
-    case 'refuse': {
-      if (s.phase !== 'resolve') return null;
-      const waterSet = new Set((a.water ?? []).filter((i) => i >= 0 && i < s.n && !s.gone[i]));
-      if (mode === 'wheel') {
-        if (seat !== s.actor || s.landedIndex === null || !s.wheel) return null;
-        const wedge = WEDGE_BY_ID.get(s.wheel[s.landedIndex]!);
-        if (!wedge || wedge.kind !== 'challenge') return null;
-        const drinks = s.drinks.slice();
-        if (s.cardDrink && !waterSet.has(s.actor)) {
-          drinks[s.actor] = (drinks[s.actor] ?? 0) + drinkUnits(s.cardDrink);
-        }
-        return advanceTurn({ ...s, drinks });
-      }
-      if (mode === 'bottle') {
-        if (seat !== s.target || !s.cardId) return null;
-        const card = BOTTLE_BY_ID.get(s.cardId);
-        if (!card || card.kind === 'drink') return null;
-        const drinks = s.drinks.slice();
-        const units = s.cardDrink ? drinkUnits(s.cardDrink) : 0;
-        if (!waterSet.has(s.target)) {
-          drinks[s.target] = (drinks[s.target] ?? 0) + units;
-        }
-        if (card.bothOnRefuse && !s.gone[s.actor] && s.actor !== s.target && !waterSet.has(s.actor)) {
-          drinks[s.actor] = (drinks[s.actor] ?? 0) + units;
-        }
-        return advanceTurn({ ...s, drinks });
-      }
-      return null;
+      const p = publicView(s);
+      if (s.phase !== 'resolve' || seat !== decider(p) || !isChallenge(p)) return null;
+      return closeTurn(s, 'done');
     }
 
     case 'level': {
       const maxLevel = s.settings.night.level;
-      const nextLevel = clampLevel(s.level + a.delta, maxLevel);
-      if (nextLevel === s.level) return null;
-      const base = scheduledLevel(s.round, s.settings.rounds, maxLevel, s.settings.ramp);
-      let wheel = s.wheel;
-      let rngState = s.rng;
-      if (mode === 'wheel' && s.phase === 'ready') {
-        const rng = makeRng(s.rng);
-        wheel = drawWheel(s.settings.night, liveSeats(s).length, nextLevel, s.usedIds, rng);
-        rngState = rng.state();
-      }
-      return {
-        ...s,
-        rng: rngState,
-        level: nextLevel,
-        levelOffset: nextLevel - base,
-        wheel,
-      };
+      const level = clampLevel(s.level + a.delta, maxLevel);
+      if (level === s.level) return null;
+      const next = { ...s, level, levelOffset: level - scheduledLevel(s.round, s.settings.rounds, maxLevel, s.settings.ramp) };
+      if (mode !== 'wheel' || s.phase !== 'ready') return next;
+      const rng = makeRng(s.rng);
+      const wheel = drawWheel(s.settings.night, liveSeats(s).length, level, s.usedIds, rng);
+      return { ...next, rng: rng.state(), wheel };
     }
 
-    case 'end': {
-      return {
-        ...s,
-        phase: 'over',
-        landedIndex: null,
-        target: null,
-        pickedTarget: null,
-        cardId: null,
-        cardDrink: null,
-        loadedGlass: null,
-        endReason: 'ended',
-      };
-    }
+    case 'end':
+      return over(s, 'ended');
   }
+}
+
+export function tick(s: SpinState, now: number): SpinState | null {
+  return s.phase === 'spinning' && now >= s.spinUntil ? settle(s) : null;
 }
 
 export function leave(s: SpinState, seat: Seat, _now: number): SpinState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
   const gone = s.gone.slice();
   gone[seat] = true;
-  let next: SpinState = { ...s, gone };
+  const next: SpinState = { ...s, gone, water: s.water.filter((x) => x !== seat) };
   if (s.phase === 'over') return next;
+  const live = liveSeats(next);
+  if (live.length < 2) return over(next, 'left');
 
-  const remaining = liveSeats(next);
-  if (remaining.length < 2) {
-    return {
-      ...next,
-      phase: 'over',
-      landedIndex: null,
-      target: null,
-      pickedTarget: null,
-      cardId: null,
-      cardDrink: null,
-      loadedGlass: null,
-      endReason: 'left',
-    };
-  }
-
-  const mode = s.settings.mode;
-
-  if (mode === 'roulette') {
-    if (seat === s.actor) {
-      if (s.phase === 'resolve') {
-        const rng = makeRng(next.rng);
-        const ring = resetRouletteRing(rng);
-        return advanceTurn({
-          ...next,
-          rng: rng.state(),
-          glasses: ring.glasses,
-          loadedIndex: ring.loadedIndex,
-          loadedGlass: null,
-        });
-      }
-      return advanceTurn(next);
-    }
-    return next;
-  }
-
-  if (mode === 'bottle') {
-    if (s.phase === 'resolve' && seat === s.target) {
-      return advanceTurn(next);
-    }
-    if (s.phase === 'ready' && seat === s.actor) {
-      return advanceTurn(next);
-    }
-    return next;
-  }
-
-  // mode === 'wheel'
-  if (seat === s.actor) {
-    return advanceTurn(next);
-  }
-  if (next.phase === 'resolve') {
-    if (next.pickedTarget === seat) {
-      next = { ...next, pickedTarget: null };
-    }
-    if (next.target === seat) {
-      const others = remaining.filter((i) => i !== next.actor);
-      const rng = makeRng(next.rng);
-      const target = others.length > 0 ? others[rng.int(others.length)]! : null;
-      next = { ...next, rng: rng.state(), target };
-    }
+  // The turn cannot go on without whoever has to decide.
+  const bottleAway = s.settings.mode === 'bottle' && s.phase !== 'ready';
+  if (seat === (bottleAway ? s.target : s.actor)) return voidTurn(next, 'left', seat);
+  if (s.settings.mode !== 'wheel' || s.phase === 'ready') return next;
+  if (next.pickedTarget === seat) Object.assign(next, { pickedTarget: null, water: [] });
+  if (next.target === seat) {
+    const others = live.filter((i) => i !== next.actor);
+    const rng = makeRng(next.rng);
+    Object.assign(next, { target: others[rng.int(others.length)]!, rng: rng.state() });
   }
   return next;
 }
 
-const MODE_LABELS: Record<SpinMode, string> = {
-  wheel: 'Wheel',
-  bottle: 'Bottle',
-  roulette: 'Roulette',
-};
-
 /** The host skips an idle `seat`: the game moves on, nobody drinks for it. */
 export function skip(s: SpinState, seat: Seat, _now: number): SpinState | null {
-  if (s.phase === 'over') return null;
-  if (seat !== (s.settings.mode === 'bottle' && s.phase === 'resolve' ? s.target : s.actor)) return null;
-  if (s.settings.mode === 'roulette' && s.phase === 'resolve') {
-    const rng = makeRng(s.rng);
-    const ring = resetRouletteRing(rng);
-    return advanceTurn({ ...s, rng: rng.state(), glasses: ring.glasses, loadedIndex: ring.loadedIndex, loadedGlass: null });
-  }
-  return advanceTurn(s);
+  return seat === decider(publicView(s)) ? voidTurn(s, 'skipped', seat) : null;
 }
+
+export const MODE_LABELS: Record<SpinMode, string> = {
+  wheel: 'Big wheel',
+  bottle: 'Bottle',
+  roulette: 'Glasses',
+};
 
 export function summary(p: SpinPub): ViewSummary {
-  const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
+  const counts = { shots: p.stats.shots, finishes: p.stats.finishes, waters: p.stats.waters };
+  if (p.phase === 'over') return { toAct: [], passTo: null, status: 'The stall is closed', drinks, counts, outcome: outcome(p) };
 
-  if (p.phase === 'over') {
-    return { toAct: [], passTo: null, status: 'Game over', scores, drinks, outcome: outcome(p) };
-  }
-
-  const toAct =
-    p.mode === 'bottle' && p.phase === 'resolve' && p.target !== null
-      ? [p.target]
-      : [p.actor];
-
-  const roundText = p.rounds === 'endless' ? `Round ${p.round}` : `Round ${p.round} / ${p.rounds}`;
-  const status = `${roundText} · ${MODE_LABELS[p.mode]} · ${LEVELS[p.level].label}`;
-  return { toAct, passTo: null, status, scores, drinks, outcome: null };
+  const seat = decider(p);
+  const status = `Round ${p.round}${p.rounds === 'endless' ? '' : ` of ${p.rounds}`} · ${MODE_LABELS[p.mode]}`;
+  return {
+    toAct: seat === null ? [] : [seat],
+    passTo: null,
+    status,
+    drinks,
+    counts,
+    // The spinner already knows it is their turn; only a player the bottle picked gets the banner.
+    quiet: p.phase === 'resolve' && p.mode !== 'bottle',
+    outcome: null,
+  };
 }
 
+const END_TEXT: Record<EndReason, (p: SpinPub) => string> = {
+  rounds: (p) => `All ${p.round} rounds are played.`,
+  ended: (p) => `Closed early, in round ${p.round}.`,
+  left: () => 'Too few players left to go on.',
+  empty: () => 'No card fits tonight’s rules any more.',
+};
+
 function outcome(p: SpinPub): Outcome {
-  return thirstiest(p.drinks);
+  return { winners: [], title: 'The stall is closed', text: p.endReason ? END_TEXT[p.endReason](p) : undefined };
 }
 
 export const engine: GameEngine<SpinState, SpinAction, SpinPub, SpinPriv, SpinSettings> = {
   init,
   parseAction,
   apply,
+  tick,
   publicView,
   privateView,
   parseView,
