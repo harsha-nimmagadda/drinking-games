@@ -17,11 +17,17 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.1",
     "@fontsource/anton": "^5.3.1",
     "@fontsource/archivo": "^5.3.1",
     "@fontsource/archivo-narrow": "^5.3.1",
+    "@fontsource/chango": "^5.3.1",
+    "@fontsource/grenze-gotisch": "^5.3.1",
     "@fontsource/jost": "^5.3.1",
     "@fontsource/limelight": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/overpass": "^5.3.1",
+    "@fontsource/overpass-mono": "^5.3.1",
     "@fontsource/special-elite": "^5.3.1",
     "peerjs": "1.5.5"
   }

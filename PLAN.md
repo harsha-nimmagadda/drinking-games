@@ -45,6 +45,9 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
   - Never Have I Ever: done (2026-12-24). Line-up with a height chart, drawn suspects, staged reveal, case file; five rule bugs fixed.
   - Most Likely To: done (2026-12-24). Awards night: ballots read one by one, then the envelope; programme as results. If a player
     leaves mid-vote everyone's ballot reopens, so the public view never hints who voted for them. Not tried: real phones, sounds by ear.
+  - Bus Ride: in progress (2026-12-24).
+  - Ring of Rules: in progress (2026-12-24).
+  - Spin & Sip: in progress (2026-12-24).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.
