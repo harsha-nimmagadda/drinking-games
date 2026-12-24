@@ -8,6 +8,12 @@ import {
   CLASH_GRACE_MS,
   CLASH_LIMIT_MS,
   FUSE_MS,
+  REFLEX_LAG_MS,
+  REFLEX_MIN_MS,
+  REFLEX_TIMEOUT_MS,
+  keptOf,
+  losersOf,
+  skip,
   apply,
   init,
   isBuzz,
@@ -42,6 +48,11 @@ const mkSettings = (over: Partial<QFSettings> = {}, nightOver: Partial<NightRule
   night: { level: 4, pace: 'normal', shots: true, nope: [], water: true, ...nightOver },
 });
 
+/** A turn action naming the current turn. */
+function on(s: QFState, t: 'pass' | 'said' | 'ok' | 'oops' | 'fail', prev = false): QFAction {
+  return t === 'oops' || t === 'fail' ? { t, turn: s.counter, prev } : { t, turn: s.counter };
+}
+
 function must(s: QFState, seat: number, a: QFAction, now = T0): QFState {
   const next = apply(s, seat, a, now);
   expect(next, `${JSON.stringify(a)} by ${seat} in ${s.phase}`).not.toBeNull();
@@ -53,7 +64,7 @@ function startMini(mini: MiniId, n = 4, mode: PlayMode = 'online', over: Partial
   const s = init(players(n), mkSettings({ minis: [mini], ...over }), seed, now, mode);
   expect(s.mini).toBe(mini);
   expect(s.phase).toBe('intro');
-  return must(s, 0, { t: 'go' }, now);
+  return must(s, s.holder, { t: 'go' }, now);
 }
 
 describe('quick-fire content sanity', () => {
@@ -107,17 +118,22 @@ describe('settings & mini selection', () => {
 });
 
 /** Play the current round to its result and acknowledge it. */
+/** The first loser (or anybody, when nobody drinks) opens the next box. */
+function next(s: QFState, now = T0): QFState {
+  return must(s, losersOf(publicView(s))[0] ?? 0, { t: 'next' }, now);
+}
+
 function finishAny(s: QFState, now = T0): QFState {
-  let cur = must(s, 0, { t: 'go' }, now);
+  let cur = must(s, s.holder, { t: 'go' }, now);
   switch (cur.mini) {
     case 'bomb':
       cur = tick(cur, cur.explodesAt)!;
       break;
     case 'buzz':
-      cur = must(cur, 0, { t: 'oops' }, now);
+      cur = must(cur, cur.holder, on(cur, 'oops'), now);
       break;
     case 'clash':
-      cur = must(cur, 0, { t: 'fail' }, now);
+      cur = must(cur, cur.holder, on(cur, 'fail'), now);
       break;
     case 'reflex':
       if (cur.mode === 'pass') {
@@ -129,11 +145,11 @@ function finishAny(s: QFState, now = T0): QFState {
       }
       break;
     case 'rhyme':
-      cur = must(cur, 0, { t: 'loser', seat: 1 }, now);
+      cur = must(cur, cur.holder, { t: 'loser', seat: 1 }, now);
       break;
   }
   expect(cur.phase).toBe('result');
-  return must(cur, 0, { t: 'next' }, now);
+  return next(cur, now);
 }
 
 describe('Hot Potato Bomb', () => {
@@ -156,46 +172,48 @@ describe('Hot Potato Bomb', () => {
     const s = startMini('bomb', 4, 'online');
     const holder = s.holder;
     const other = (holder + 2) % 4;
-    expect(apply(s, other, { t: 'pass' }, T0)).toBeNull();
-    const p1 = must(s, holder, { t: 'pass' });
+    expect(apply(s, other, on(s, 'pass'), T0)).toBeNull();
+    const p1 = must(s, holder, on(s, 'pass'));
     expect(p1.holder).toBe((holder + 1) % 4);
     expect(p1.passes).toBe(1);
-    expect(apply(p1, holder, { t: 'pass' }, T0)).toBeNull(); // no longer the holder
+    expect(apply(p1, holder, on(p1, 'pass'), T0)).toBeNull(); // no longer the holder
 
     const ps = startMini('bomb', 4, 'pass');
-    const q = must(ps, (ps.holder + 2) % 4, { t: 'pass' });
+    const q = must(ps, (ps.holder + 2) % 4, on(ps, 'pass'));
     expect(q.holder).toBe((ps.holder + 1) % 4);
   });
 
   it('does not explode early, explodes via tick, and the holder drinks 3 (scaled by pace)', () => {
     const s = startMini('bomb', 3, 'online', {}, 2);
     expect(tick(s, s.explodesAt - 1)).toBeNull();
-    const passed = must(s, s.holder, { t: 'pass' });
+    const passed = must(s, s.holder, on(s, 'pass'));
     const boom = tick(passed, passed.explodesAt)!;
     expect(boom.phase).toBe('result');
     expect(boom.result!.penalties).toEqual([{ seat: passed.holder, drink: { k: 'sip', n: BOMB_SIPS }, why: 'boom' }]);
     expect(boom.result!.fuseMs).toBe(s.fuseMs); // revealed now
-    const done = must(boom, 0, { t: 'next' });
+    const done = next(boom);
     expect(done.drinks[passed.holder]).toBe(3);
     expect(summary(publicView(done)).drinks).toEqual(done.drinks);
     // heavy pace doubles it, water swap zeroes it
     const hv = startMini('bomb', 3, 'online', { }, 2);
     const heavy = init(players(3), mkSettings({ minis: ['bomb'] }, { pace: 'heavy' }), 2, T0, 'online');
-    const hb = tick(must(heavy, 0, { t: 'go' }), T0 + 60_000)!;
-    expect(must(hb, 0, { t: 'next' }).drinks[hb.holder]).toBe(6);
-    expect(must(hb, 0, { t: 'next', water: [hb.holder] }).drinks[hb.holder]).toBe(0);
+    const hb = tick(must(heavy, heavy.holder, { t: 'go' }), T0 + 60_000)!;
+    expect(next(hb).drinks[hb.holder]).toBe(6);
+    const wet = next(must(hb, hb.holder, { t: 'water', on: true }));
+    expect(wet.drinks[hb.holder]).toBe(0);
+    expect(wet.waters[hb.holder]).toBe(1);
     expect(hv.phase).toBe('bomb');
   });
 
   it('illegal actions are rejected', () => {
     const s = init(players(3), mkSettings({ minis: ['bomb'] }), 1, T0, 'online');
-    expect(apply(s, 0, { t: 'pass' }, T0)).toBeNull(); // intro
+    expect(apply(s, 0, on(s, 'pass'), T0)).toBeNull(); // intro
     expect(apply(s, 0, { t: 'next' }, T0)).toBeNull();
-    expect(apply(s, 0, { t: 'oops' }, T0)).toBeNull();
-    const b = must(s, 0, { t: 'go' });
-    expect(apply(b, 0, { t: 'go' }, T0)).toBeNull();
-    expect(apply(b, 0, { t: 'tap' }, T0)).toBeNull();
-    expect(apply(b, 9, { t: 'pass' }, T0)).toBeNull();
+    expect(apply(s, 0, on(s, 'oops'), T0)).toBeNull();
+    const b = must(s, s.holder, { t: 'go' });
+    expect(apply(b, b.holder, { t: 'go' }, T0)).toBeNull();
+    expect(apply(b, 0, { t: 'tap', ms: null }, T0)).toBeNull();
+    expect(apply(b, 9, on(b, 'pass'), T0)).toBeNull();
     expect(apply(b, b.holder, { t: 'loser', seat: 0 }, T0)).toBeNull();
   });
 
@@ -212,7 +230,7 @@ describe('Hot Potato Bomb', () => {
     // a gone player never holds it again
     let t = startMini('bomb', 4, 'pass');
     t = leave(t, (t.holder + 1) % 4, T0)!;
-    const nxt = must(t, t.holder, { t: 'pass' });
+    const nxt = must(t, t.holder, on(t, 'pass'));
     expect(t.gone[nxt.holder]).toBe(false);
   });
 });
@@ -240,18 +258,19 @@ describe('Buzz Count', () => {
     for (let i = 1; i <= 12; i++) {
       expect(s.count).toBe(i);
       expect(s.holder).toBe((first + i - 1) % 3);
-      expect(apply(s, (s.holder + 1) % 3, { t: 'said' }, T0)).toBeNull(); // only the speaker (online)
-      s = must(s, s.holder, { t: 'said' });
+      expect(apply(s, (s.holder + 1) % 3, on(s, 'said'), T0)).toBeNull(); // only the speaker (online)
+      s = must(s, s.holder, on(s, 'said'));
     }
     expect(s.count).toBe(13);
     const flunker = s.holder;
-    const over = must(s, (flunker + 1) % 3, { t: 'oops' }); // anyone can call it
+    expect(apply(s, (flunker + 1) % 3, on(s, 'oops'), T0)).toBeNull(); // not for somebody else
+    const over = must(s, flunker, on(s, 'oops'));
     expect(over.result!.penalties).toEqual([{ seat: flunker, drink: { k: 'sip', n: 2 }, why: 'buzz' }]);
     expect(over.result!.count).toBe(13);
-    const next = must(over, 0, { t: 'next' });
-    expect(next.drinks[flunker]).toBe(2);
-    expect(next.phase).toBe('intro');
-    const again = must(next, 0, { t: 'go' });
+    const nx = next(over);
+    expect(nx.drinks[flunker]).toBe(2);
+    expect(nx.phase).toBe('intro');
+    const again = must(nx, nx.holder, { t: 'go' });
     expect(again.count).toBe(1); // restarts
 
     for (let seed = 1; seed < 30; seed++) {
@@ -263,12 +282,12 @@ describe('Buzz Count', () => {
 
   it('pass & play: any seat can confirm "said it"', () => {
     const s = startMini('buzz', 3, 'pass');
-    expect(must(s, (s.holder + 1) % 3, { t: 'said' }).count).toBe(2);
+    expect(must(s, (s.holder + 1) % 3, on(s, 'said')).count).toBe(2);
   });
 
   it('leave(): the speaker leaving passes the turn without changing the count', () => {
     let s = startMini('buzz', 3, 'online');
-    s = must(s, s.holder, { t: 'said' });
+    s = must(s, s.holder, on(s, 'said'));
     const l = leave(s, s.holder, T0)!;
     expect(l.count).toBe(2);
     expect(l.gone[s.holder]).toBe(true);
@@ -281,20 +300,21 @@ describe('Category Clash', () => {
     const s = startMini('clash', 3, 'online');
     expect(publicView(s).limitMs).toBe(CLASH_LIMIT_MS);
     expect(tick(s, T0 + CLASH_LIMIT_MS)).toBeNull();
-    const a = must(s, s.holder, { t: 'ok' }, T0 + 3000);
+    const a = must(s, s.holder, on(s, 'ok'), T0 + 3000);
     expect(a.holder).toBe((s.holder + 1) % 3);
     expect(a.counter).toBe(s.counter + 1);
     expect(tick(a, T0 + 3000 + CLASH_LIMIT_MS)).toBeNull();
     const t = tick(a, T0 + 3000 + CLASH_LIMIT_MS + CLASH_GRACE_MS)!;
     expect(t.result!.penalties).toEqual([{ seat: a.holder, drink: { k: 'sip', n: 2 }, why: 'time' }]);
-    expect(apply(s, (s.holder + 1) % 3, { t: 'ok' }, T0)).toBeNull(); // online: only the speaker
+    expect(apply(s, (s.holder + 1) % 3, on(s, 'ok'), T0)).toBeNull(); // online: only the speaker
   });
 
-  it('fail by anyone drinks 2 for the speaker', () => {
+  it('a fail drinks 2 for the speaker, and only the speaker can call it', () => {
     const s = startMini('clash', 4, 'online');
-    const f = must(s, (s.holder + 1) % 4, { t: 'fail' });
+    expect(apply(s, (s.holder + 1) % 4, on(s, 'fail'), T0)).toBeNull();
+    const f = must(s, s.holder, on(s, 'fail'));
     expect(f.result!.penalties[0]).toMatchObject({ seat: s.holder, why: 'fail' });
-    expect(must(f, 0, { t: 'next' }).drinks[s.holder]).toBe(2);
+    expect(next(f).drinks[s.holder]).toBe(2);
   });
 
   it('leave(): speaker leaving restarts the turn for the next player', () => {
@@ -312,16 +332,16 @@ describe('Reflex', () => {
     expect(JSON.stringify(publicView(s))).not.toContain(String(s.goAt));
     expect(tick(s, s.goAt - 1)).toBeNull();
     // seat 3 jumps the gun
-    const early = must(s, 3, { t: 'tap' }, s.goAt - 500);
+    const early = must(s, 3, { t: 'tap', ms: null }, s.goAt - 500);
     expect(publicView(early).falseStarts).toEqual([3]);
-    expect(apply(early, 3, { t: 'tap' }, s.goAt - 400)).toBeNull(); // already out
+    expect(apply(early, 3, { t: 'tap', ms: null }, s.goAt - 400)).toBeNull(); // already out
     const green = tick(early, early.goAt)!;
     expect(publicView(green).stage).toBe('go');
-    let g = must(green, 1, { t: 'tap' }, green.goAt + 200);
-    g = must(g, 0, { t: 'tap' }, green.goAt + 250);
-    expect(apply(g, 0, { t: 'tap' }, green.goAt + 260)).toBeNull(); // double tap
+    let g = must(green, 1, { t: 'tap', ms: 200 }, green.goAt + 200);
+    g = must(g, 0, { t: 'tap', ms: 250 }, green.goAt + 250);
+    expect(apply(g, 0, { t: 'tap', ms: 260 }, green.goAt + 260)).toBeNull(); // double tap
     expect(g.phase).toBe('reflex');
-    g = must(g, 2, { t: 'tap' }, green.goAt + 900);
+    g = must(g, 2, { t: 'tap', ms: 900 }, green.goAt + 900);
     expect(g.phase).toBe('result');
     const pens = g.result!.penalties;
     expect(pens).toContainEqual({ seat: 3, drink: { k: 'sip', n: 3 }, why: 'false' });
@@ -329,13 +349,13 @@ describe('Reflex', () => {
     expect(pens).toHaveLength(2);
     expect(g.result!.taps.map((t) => t.seat)).toEqual([1, 0, 2]);
     expect(g.result!.taps[0]!.ms).toBe(200);
-    const done = must(g, 0, { t: 'next' });
+    const done = next(g);
     expect(done.drinks).toEqual([0, 0, 2, 3]);
   });
 
   it('a tap that lands after goAt but before the next tick still counts as a real tap', () => {
     const s = startMini('reflex', 2, 'online');
-    const t = must(s, 0, { t: 'tap' }, s.goAt + 100);
+    const t = must(s, 0, { t: 'tap', ms: 100 }, s.goAt + 100);
     expect(t.falseStarts).toEqual([]);
     expect(t.tapped).toHaveLength(1);
     expect(t.stage).toBe('go');
@@ -344,10 +364,10 @@ describe('Reflex', () => {
   it('players who never tap time out and drink instead of the last tapper', () => {
     const s = startMini('reflex', 4, 'online');
     let g = tick(s, s.goAt)!;
-    g = must(g, 2, { t: 'tap' }, s.goAt + 300);
-    g = must(g, 1, { t: 'tap' }, s.goAt + 400);
-    expect(tick(g, s.goAt + 2999)).toBeNull();
-    const end = tick(g, s.goAt + 3000)!;
+    g = must(g, 2, { t: 'tap', ms: 300 }, s.goAt + 300);
+    g = must(g, 1, { t: 'tap', ms: 400 }, s.goAt + 400);
+    expect(tick(g, s.goAt + REFLEX_TIMEOUT_MS + REFLEX_LAG_MS - 1)).toBeNull();
+    const end = tick(g, s.goAt + REFLEX_TIMEOUT_MS + REFLEX_LAG_MS)!;
     expect(end.phase).toBe('result');
     const slow = end.result!.penalties.filter((p) => p.why === 'slow').map((p) => p.seat).sort();
     expect(slow).toEqual([0, 3]);
@@ -356,23 +376,23 @@ describe('Reflex', () => {
 
   it('a lone tapper with everyone else false-starting is not "last"; all false = only false starts', () => {
     const s = startMini('reflex', 2, 'online');
-    let g = must(s, 0, { t: 'tap' }, s.goAt - 100);
-    g = must(g, 1, { t: 'tap' }, s.goAt - 50);
+    let g = must(s, 0, { t: 'tap', ms: null }, s.goAt - 100);
+    g = must(g, 1, { t: 'tap', ms: null }, s.goAt - 50);
     expect(g.phase).toBe('result');
     expect(g.result!.penalties.map((p) => p.why)).toEqual(['false', 'false']);
     const s3 = startMini('reflex', 3, 'online');
-    let h = must(s3, 0, { t: 'tap' }, s3.goAt - 100);
-    h = must(h, 1, { t: 'tap' }, s3.goAt - 90);
+    let h = must(s3, 0, { t: 'tap', ms: null }, s3.goAt - 100);
+    h = must(h, 1, { t: 'tap', ms: null }, s3.goAt - 90);
     h = tick(h, s3.goAt)!;
-    h = must(h, 2, { t: 'tap' }, s3.goAt + 100);
+    h = must(h, 2, { t: 'tap', ms: 100 }, s3.goAt + 100);
     expect(h.result!.penalties.map((p) => p.why).sort()).toEqual(['false', 'false']);
   });
 
   it('leave(): a missing player no longer blocks the round', () => {
     const s = startMini('reflex', 3, 'online');
     let g = tick(s, s.goAt)!;
-    g = must(g, 0, { t: 'tap' }, s.goAt + 100);
-    g = must(g, 1, { t: 'tap' }, s.goAt + 200);
+    g = must(g, 0, { t: 'tap', ms: 100 }, s.goAt + 100);
+    g = must(g, 1, { t: 'tap', ms: 200 }, s.goAt + 200);
     expect(g.phase).toBe('reflex');
     const l = leave(g, 2, s.goAt + 250)!;
     expect(l.phase).toBe('result');
@@ -382,7 +402,7 @@ describe('Reflex', () => {
   it('one phone: wait, then green, then the table picks the loser (seatPicker)', () => {
     let s = startMini('reflex', 4, 'pass');
     expect(ITEM_BY_ID.get(s.itemId!)).toBeDefined(); // a physical challenge is shown
-    expect(apply(s, 0, { t: 'tap' }, s.goAt + 1)).toBeNull(); // taps are online only
+    expect(apply(s, 0, { t: 'tap', ms: 1 }, s.goAt + 1)).toBeNull(); // taps are online only
     expect(apply(s, 0, { t: 'loser', seat: 2 }, s.goAt - 1)).toBeNull(); // not green yet
     expect(tick(s, s.goAt - 1)).toBeNull();
     s = tick(s, s.goAt)!;
@@ -391,7 +411,7 @@ describe('Reflex', () => {
     const r = must(s, 3, { t: 'loser', seat: 2 }, s.goAt + 1000);
     expect(r.result!.penalties).toEqual([{ seat: 2, drink: { k: 'sip', n: 2 }, why: 'last' }]);
     expect(apply(r, 0, { t: 'loser', seat: 1 }, T0)).toBeNull();
-    expect(must(r, 0, { t: 'next' }).drinks[2]).toBe(2);
+    expect(next(r).drinks[2]).toBe(2);
   });
 });
 
@@ -403,7 +423,7 @@ describe('Rhyme Chain', () => {
     const gone = leave(s, 3, T0)!;
     expect(apply(gone, 0, { t: 'loser', seat: 3 }, T0)).toBeNull();
     const r = must(s, 1, { t: 'loser', seat: 2 });
-    expect(must(r, 0, { t: 'next' }).drinks).toEqual([0, 0, 2, 0]);
+    expect(next(r).drinks).toEqual([0, 0, 2, 0]);
   });
 });
 
@@ -432,15 +452,16 @@ describe('filters and views', () => {
   });
 
   it('parseAction / parseView reject garbage and round-trip good data', () => {
-    for (const bad of [null, 1, {}, { t: 'x' }, { t: 'loser' }, { t: 'loser', seat: 'a' }, { t: 'loser', seat: 99 }, { t: 'next', water: ['x'] }, { t: 'next', water: 3 }]) {
+    for (const bad of [null, 1, {}, { t: 'x' }, { t: 'loser' }, { t: 'loser', seat: 'a' }, { t: 'loser', seat: 99 }, { t: 'pass' }, { t: 'oops', turn: 1 }, { t: 'water' }, { t: 'tap' }, { t: 'tap', ms: -1 }, { t: 'tap', ms: 1e9 }]) {
       expect(parseAction(bad)).toBeNull();
     }
     expect(parseAction({ t: 'loser', seat: 3 })).toEqual({ t: 'loser', seat: 3 });
-    expect(parseAction({ t: 'next', water: [1, 1, 2] })).toEqual({ t: 'next', water: [1, 2] });
+    expect(parseAction({ t: 'next', water: [1] })).toEqual({ t: 'next' });
+    expect(parseAction({ t: 'tap', ms: null })).toEqual({ t: 'tap', ms: null });
 
     let s = startMini('reflex', 3, 'online');
     s = tick(s, s.goAt)!;
-    s = must(s, 0, { t: 'tap' }, s.goAt + 50);
+    s = must(s, 0, { t: 'tap', ms: 50 }, s.goAt + 50);
     const finished = tick(s, s.goAt + 5000)!;
     for (const st of [startMini('bomb'), startMini('rhyme'), startMini('buzz'), s, finished]) {
       const good = JSON.parse(JSON.stringify({ pub: publicView(st), priv: privateView() }));
@@ -461,6 +482,11 @@ describe('filters and views', () => {
     bad((v) => (v.pub.result.penalties[0].seat = 99));
     bad((v) => (v.pub.result.penalties[0].drink = { k: 'x' }));
     bad((v) => (v.pub.holder = -1));
+    bad((v) => (v.pub.prev = 7));
+    bad((v) => (v.pub.water = [9]));
+    bad((v) => (v.pub.waters = [0]));
+    bad((v) => (v.pub.log[0].lost[0].why = 'x'));
+    bad((v) => (v.pub.log[0].best = { seat: 0 }));
     expect(parseView(null)).toBeNull();
   });
 
@@ -473,11 +499,10 @@ describe('filters and views', () => {
     expect(game.hiddenInfo).toBe(false);
     let s = startMini('reflex', 16, 'online');
     s = tick(s, s.goAt)!;
-    for (let i = 0; i < 15; i++) s = must(s, i, { t: 'tap' }, s.goAt + 10 + i);
+    for (let i = 0; i < 15; i++) s = must(s, i, { t: 'tap', ms: 10 + i }, s.goAt + 10 + i);
     s = tick(s, s.goAt + 5000)!;
     expect(jsonSize(publicView(s))).toBeLessThanOrEqual(24 * 1024);
     expect(jsonSize(publicView(s))).toBeLessThan(4 * 1024);
-    expect(jsonSize({ t: 'next', water: Array.from({ length: 16 }, (_, i) => i) })).toBeLessThanOrEqual(4 * 1024);
   });
 });
 
@@ -496,26 +521,26 @@ describe('quick-fire full matches (MatchRunner)', () => {
           switch (pub.phase) {
             case 'intro':
               seen.add(pub.mini);
-              expect(r.submit(1 % n, { t: 'go' })).toBe(true);
+              expect(r.submit(pub.holder, { t: 'go' })).toBe(true);
               break;
             case 'bomb':
               if (guard % 3 === 0) {
                 now = s.explodesAt;
                 r.tick();
               } else {
-                expect(r.submit(pub.holder, { t: 'pass' })).toBe(true);
+                expect(r.submit(pub.holder, on(s, 'pass'))).toBe(true);
               }
               break;
             case 'buzz':
-              if (pub.count > 6) expect(r.submit(0, { t: 'oops' })).toBe(true);
-              else expect(r.submit(pub.holder, { t: 'said' })).toBe(true);
+              if (pub.count > 6) expect(r.submit(pub.holder, on(s, 'oops'))).toBe(true);
+              else expect(r.submit(pub.holder, on(s, 'said'))).toBe(true);
               break;
             case 'clash':
               if (guard % 2 === 0) {
                 now += CLASH_LIMIT_MS + CLASH_GRACE_MS + 1;
                 r.tick();
               } else {
-                expect(r.submit(pub.holder, { t: 'ok' })).toBe(true);
+                expect(r.submit(pub.holder, on(s, 'ok'))).toBe(true);
               }
               break;
             case 'reflex':
@@ -525,17 +550,17 @@ describe('quick-fire full matches (MatchRunner)', () => {
                 expect(r.submit(0, { t: 'loser', seat: n - 1 })).toBe(true);
               } else {
                 for (let i = 0; i < n - 1 && !r.over; i++) {
-                  if ((r.state as QFState).phase === 'reflex') r.submit(i, { t: 'tap' });
+                  if ((r.state as QFState).phase === 'reflex') r.submit(i, { t: 'tap', ms: 200 + i });
                 }
                 now += 10_000;
                 r.tick();
               }
               break;
             case 'rhyme':
-              expect(r.submit(0, { t: 'loser', seat: n - 1 })).toBe(true);
+              expect(r.submit(pub.holder, { t: 'loser', seat: n - 1 })).toBe(true);
               break;
             case 'result':
-              expect(r.submit(0, { t: 'next' })).toBe(true);
+              expect(r.submit(losersOf(pub)[0] ?? 0, { t: 'next' })).toBe(true);
               break;
           }
         }
@@ -549,4 +574,108 @@ describe('quick-fire full matches (MatchRunner)', () => {
       });
     }
   }
+});
+
+describe('quick-fire polish fixes', () => {
+  it('reflex is judged by reaction, not by arrival, within reason', () => {
+    const s = startMini('reflex', 3, 'online');
+    const at = s.goAt;
+    // Seat 0 is quick on a slow line: its tap arrives last, with the best time.
+    let g = must(s, 1, { t: 'tap', ms: 300 }, at + 340);
+    g = must(g, 2, { t: 'tap', ms: 420 }, at + 460);
+    g = must(g, 0, { t: 'tap', ms: 250 }, at + 900);
+    expect(g.result!.taps).toEqual([{ seat: 0, ms: 250 }, { seat: 1, ms: 300 }, { seat: 2, ms: 420 }]);
+    expect(g.result!.penalties).toEqual([{ seat: 2, drink: { k: 'sip', n: 2 }, why: 'last' }]);
+    expect(publicView(g).log[0]).toEqual({ mini: 'reflex', lost: [{ seat: 2, why: 'last' }], best: { seat: 0, ms: 250 } });
+    // Nobody is quicker than a person can be, nor older than the longest believable trip, nor in the future.
+    const claim = (ms: number, when: number) => must(s, 0, { t: 'tap', ms }, at + when).tapped[0]!.ms;
+    expect(claim(0, 200)).toBe(REFLEX_MIN_MS);
+    expect(claim(200, 2500)).toBe(2500 - REFLEX_LAG_MS);
+    expect(claim(9000, 500)).toBe(500);
+  });
+
+  it('a dead heat for last is shared, a dead heat all round is free', () => {
+    const s = startMini('reflex', 3, 'online');
+    const run = (ms: number[]) => ms.reduce((g, m, i) => must(g, i, { t: 'tap', ms: m }, s.goAt + 600), s).result!.penalties.map((p) => p.seat);
+    expect(run([250, 400, 400])).toEqual([1, 2]);
+    expect(run([400, 400, 400])).toEqual([]);
+  });
+
+  it('a tap from a phone still showing "wait" is a false start, even if the host is already green', () => {
+    const s = startMini('reflex', 3, 'online');
+    expect(must(s, 0, { t: 'tap', ms: null }, s.goAt + 60).falseStarts).toEqual([0]);
+    expect(must(s, 0, { t: 'tap', ms: 200 }, s.goAt - 60).falseStarts).toEqual([0]);
+  });
+
+  it('a double tap never plays the next turn', () => {
+    for (const [mini, t] of [['bomb', 'pass'], ['buzz', 'said'], ['clash', 'ok']] as const) {
+      const s = startMini(mini, 3, 'pass');
+      const once = must(s, s.holder, on(s, t));
+      expect(apply(once, 0, on(s, t), T0)).toBeNull();
+    }
+  });
+
+  it('the next player can call the one before them, for the right number', () => {
+    let s = startMini('buzz', 3, 'online');
+    expect(apply(s, s.holder, on(s, 'oops', true), T0)).toBeNull(); // nobody before the first
+    for (let i = 0; i < 10; i++) s = must(s, s.holder, on(s, 'said'));
+    const prev = s.prev!;
+    const r = must(s, s.holder, on(s, 'oops', true));
+    expect(r.result!.count).toBe(10);
+    expect(r.result!.penalties).toEqual([{ seat: prev, drink: { k: 'sip', n: 2 }, why: 'buzz' }]);
+    const left = leave(s, prev, T0)!;
+    expect(apply(left, left.holder, on(left, 'oops', true), T0)).toBeNull();
+    const c = startMini('clash', 3, 'online');
+    const c2 = must(c, c.holder, on(c, 'ok'));
+    expect(must(c2, c2.holder, on(c2, 'fail', true)).result!.penalties[0]!.seat).toBe(c.holder);
+  });
+
+  it('only the striker starts, and only the starter or the loser ends a rhyme', () => {
+    const s = init(players(3), mkSettings({ minis: ['rhyme'] }), 4, T0, 'online');
+    const [a, b, c] = [s.holder, (s.holder + 1) % 3, (s.holder + 2) % 3];
+    expect(apply(s, b, { t: 'go' }, T0)).toBeNull();
+    const r = must(s, a, { t: 'go' });
+    expect(apply(r, b, { t: 'loser', seat: c }, T0)).toBeNull();
+    expect(must(r, b, { t: 'loser', seat: b }).phase).toBe('result');
+    expect(must(r, a, { t: 'loser', seat: c }).phase).toBe('result');
+  });
+
+  it('only losers pick water and go on; water counts apart', () => {
+    const s = startMini('bomb', 3, 'online');
+    const r = tick(s, s.explodesAt)!;
+    const loser = s.holder;
+    const other = (loser + 1) % 3;
+    expect(apply(r, other, { t: 'water', on: true }, T0)).toBeNull();
+    expect(apply(r, other, { t: 'next' }, T0)).toBeNull();
+    const w = must(r, loser, { t: 'water', on: true });
+    expect(apply(w, loser, { t: 'water', on: true }, T0)).toBeNull();
+    const n = next(w);
+    expect([n.drinks[loser], n.waters[loser], n.water]).toEqual([0, 1, []]);
+  });
+
+  it('the host can skip an idle player in every phase that waits for one', () => {
+    for (const mini of ['bomb', 'buzz', 'clash', 'rhyme'] as MiniId[]) {
+      const i = init(players(3), mkSettings({ minis: [mini] }), 6, T0, 'online');
+      expect(skip(i, i.holder, T0)!.holder).toBe((i.holder + 1) % 3);
+      const s = must(i, i.holder, { t: 'go' });
+      expect(skip(s, (s.holder + 1) % 3, T0)).toBeNull();
+      expect(skip(s, s.holder, T0)!.holder).toBe((s.holder + 1) % 3);
+    }
+    const b = startMini('bomb', 3, 'online');
+    const r = tick(b, b.explodesAt)!;
+    const n = skip(r, r.holder, T0)!;
+    expect(n.round).toBe(2);
+    expect(n.drinks).toEqual([0, 0, 0]);
+  });
+
+  it('can be ended early, and nobody is praised for drinking', () => {
+    const s = finishAny(init(players(3), mkSettings({ minis: ['bomb'], rounds: 5 }), 3, T0, 'online'));
+    const e = must(s, 0, { t: 'end' });
+    const o = summary(publicView(e)).outcome!;
+    expect(o.winners).toEqual([]);
+    expect(o.text).toMatch(/kept 1 of 1 box unburnt/);
+    expect(keptOf(publicView(e)).reduce((x, y) => x + y)).toBe(2);
+    expect(summary(publicView(e)).scores).toBeUndefined();
+    expect(parseView(JSON.parse(JSON.stringify({ pub: publicView(e), priv: null })))).not.toBeNull();
+  });
 });

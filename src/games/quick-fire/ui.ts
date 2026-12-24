@@ -1,373 +1,409 @@
-import { levelBadge, seatPicker, Timer, WhoDrinks } from '../../drink';
-import { avatar, bigButton, buttonRow, injectStyle, note, PartyScreen, promptCard, scoreboard } from '../../party/kit';
-import { h } from '../../ui/dom';
+/** The play screen: a matchbox label, the question, whose turn it is, and one big thing to do. */
+import { drinkText } from '../../drink/drinks';
+import { LEVELS } from '../../drink/night';
+import { avatar } from '../../party/avatar';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import {
-  isBuzz,
-  itemText,
-  MINI_NAMES,
-  type MiniId,
-  type QFAction,
-  type QFPriv,
-  type QFPub,
-  type QFResult,
-  type QFSettings,
-  type QFView,
-} from './engine';
+import { bomb, flame, label, matchStick, smoke } from './art';
+import { isBuzz, itemText, losersOf, MINI_NAMES, type QFAction, type QFPriv, type QFPub, type QFSettings } from './engine';
+import { renderResults } from './results';
+import { sounds } from './sounds';
+import { itemLabel, plural, ruleOf, whyText } from './text';
 
-const CSS = `
-.qf .qf-holder { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px; border-radius: 24px; background: var(--panel); border: 2px solid var(--border-soft); text-align: center; }
-.qf .qf-holder .avatar { --av: var(--ink, var(--accent)); }
-.qf .qf-holder-name { font-family: var(--font-display); font-size: clamp(1.7rem, 7vw, 2.6rem); font-weight: 900; overflow-wrap: anywhere; }
-.qf .qf-holder-sub { font-size: .95rem; color: var(--dim); font-weight: 700; }
-.qf .qf-bomb { font-size: clamp(3.4rem, 18vw, 6rem); line-height: 1; display: inline-block; animation: qf-throb .7s ease-in-out infinite; }
-@keyframes qf-throb { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14) rotate(-4deg); } }
-.qf .qf-boom { font-size: clamp(4rem, 22vw, 7rem); line-height: 1; text-align: center; }
-.qf .qf-rule { text-align: center; color: var(--dim); font-weight: 700; font-size: .95rem; margin: 0; }
-.qf .qf-bignum { font-family: var(--font-display); font-weight: 900; font-size: clamp(3rem, 18vw, 6rem); line-height: 1.05; color: var(--accent); }
-.qf .qf-buzzcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 20px; border: 2px dashed var(--border-soft); min-height: 7.5rem; justify-content: center; text-align: center; }
-.qf .qf-timer-row { display: flex; justify-content: center; }
-.qf .qf-reflex {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
-  min-height: min(52vh, 420px); width: 100%; border-radius: 28px; border: 3px solid var(--border-soft); color: #fff;
-  font-family: var(--font-display); font-weight: 900; padding: 16px; touch-action: manipulation; user-select: none; -webkit-user-select: none;
-}
-.qf .qf-reflex.wait { background: #7a1f2b; border-color: #ff5a36; }
-.qf .qf-reflex.go { background: #1c9c4f; border-color: var(--lime); color: #04200f; animation: qf-throb .5s ease-in-out infinite; }
-.qf .qf-reflex.done { background: var(--panel); border-color: var(--border-soft); color: var(--dim); }
-.qf .qf-reflex.bad { background: #5a1020; border-color: var(--pink); }
-.qf .qf-reflex-big { font-size: clamp(2.4rem, 13vw, 4.5rem); line-height: 1.05; }
-.qf .qf-reflex-sub { font-size: 1.05rem; font-weight: 800; opacity: .9; }
-.qf .qf-pen { display: flex; flex-direction: column; gap: 6px; }
-.qf .qf-line { text-align: center; font-weight: 800; color: var(--dim); }
-.qf .qf-taps { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.qf .qf-tap { padding: 4px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border-soft); font-weight: 800; font-size: .9rem; }
-.qf .qf-pickhead { text-align: center; font-weight: 900; font-size: 1.1rem; }
-`;
-
-const RULES: Record<MiniId, string> = {
-  bomb: 'Say something in the category, then tap Pass and hand it on. Whoever holds the bomb when it blows drinks.',
-  buzz: 'Count up round the table. On multiples of the number, or numbers containing it, say "Buzz" instead.',
-  clash: 'Name something in the category before the clock runs out. Repeat or freeze and you drink.',
-  reflex: 'Wait for it... Quickest wins. Last one drinks.',
-  rhyme: 'Go round the table rhyming with the word. First one to dry up drinks.',
-};
-
-const WHY_TEXT: Record<string, string> = {
-  boom: 'was holding the bomb',
-  buzz: 'messed up the count',
-  fail: 'failed or repeated',
-  time: 'ran out of time',
-  last: 'was last',
-  slow: 'never reacted',
-  false: 'jumped the gun',
-  picked: 'ran dry',
-};
+const calm = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** A new button in the place of an old one ignores taps for this long: nobody means to press what they could not read. */
+const GUARD_MS = 350;
+const GUARD_RESULT_MS = 1000;
 
 export function createUI(ctx: UICtx<QFAction, QFSettings>): GameUI<QFPub, QFPriv> {
-  injectStyle('quick-fire', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'qf' });
-  const who = new WhoDrinks();
-  const timer = new Timer();
-  const nameOf = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
-  const pass = ctx.mode === 'pass';
+  const nameOf = (s: Seat): string => ctx.players[s]?.name ?? `Player ${s + 1}`;
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
+  const isLocal = (s: Seat): boolean => ctx.localSeats.includes(s);
 
-  let lastKey = '';
+  const head = h('div', { class: 'qf-head' });
+  const main = h('div', { class: 'qf-main' });
+  const foot = h('div', { class: 'qf-foot' });
+  const tools = h('div', { class: 'qf-tools' });
+  const closed = h('div', { class: 'qf-closed', attrs: { hidden: '' } });
+  const root = h('div', { class: 'qf' }, head, main, foot, tools, closed);
+  ctx.mount.replaceChildren(root);
+
+  let pub: QFPub | null = null;
+  let phaseKey = '';
+  let turnKey = '';
+  let armedAt = 0;
   let peek = false;
-  let peekKey = '';
-  let tickTimer: ReturnType<typeof setTimeout> | null = null;
-  let bombKey = '';
-  let lastView: { view: QFView; viewer: Seat | null } | null = null;
+  /** When this phone first showed the flame. */
+  let litAt: number | null = null;
+  let tapSent = false;
+  let clock: ReturnType<typeof setTimeout> | null = null;
 
-  function stopTicks(): void {
-    if (tickTimer) clearTimeout(tickTimer);
-    tickTimer = null;
-    bombKey = '';
+  const sig = new Map<HTMLElement, string>();
+  const part = (el: HTMLElement, key: unknown, build: () => Child[]): boolean => {
+    const k = JSON.stringify(key);
+    if (sig.get(el) === k) return false;
+    sig.set(el, k);
+    el.replaceChildren();
+    for (const c of build()) if (c) el.append(c);
+    return true;
+  };
+
+  const act = (a: QFAction, seat: Seat): void => ctx.act(a, seat);
+  const guarded = (fn: () => void) => () => {
+    if (performance.now() >= armedAt) fn();
+  };
+  function button(text: string, cls: string, fn: () => void, sub?: string): HTMLButtonElement {
+    return h('button', { class: `btn big ${cls}`, attrs: { type: 'button' }, on: { click: guarded(fn) } }, h('span', { text }), sub ? h('small', { text: sub }) : null);
   }
+  const waiting = (text: string): HTMLElement => h('p', { class: 'qf-wait', text });
 
-  /** Accelerating tick: only the elapsed time is used, so it leaks nothing about the hidden fuse. */
-  function startTicks(key: string): void {
-    if (bombKey === key) return;
-    stopTicks();
-    bombKey = key;
+  // ---- clocks: the fuse and the five-second match ----
+
+  function stopClock(): void {
+    if (clock) clearTimeout(clock);
+    clock = null;
+  }
+  /** Only the time already gone drives the ticking, so it gives nothing away about the fuse. */
+  function runFuse(): void {
+    stopClock();
     const t0 = performance.now();
-    const loop = () => {
-      if (bombKey !== key) return;
-      ctx.sound('tick');
-      const el = (performance.now() - t0) / 1000;
-      tickTimer = setTimeout(loop, Math.max(170, 900 - el * 22));
+    const loop = (): void => {
+      const s = (performance.now() - t0) / 1000;
+      const heat = Math.min(1, s / 30);
+      sounds.tick(heat);
+      if (!calm()) main.querySelector('.qf-bomb')?.animate([{ transform: 'none' }, { transform: `scale(${1.05 + heat * 0.08}) rotate(-3deg)` }, { transform: 'none' }], { duration: 160 });
+      clock = setTimeout(loop, Math.max(200, 900 - s * 22));
     };
     loop();
   }
+  function runMatch(ms: number): void {
+    stopClock();
+    const opt: KeyframeAnimationOptions = { duration: ms, fill: 'forwards', easing: 'linear' };
+    main.querySelector('.qf-stick')?.animate([{ transform: 'none' }, { transform: 'scaleX(0)' }], opt);
+    main.querySelector('.qf-fire')?.animate([{ transform: 'none' }, { transform: 'translateX(-100%)' }], opt);
+    const t0 = performance.now();
+    const step = (): void => {
+      const left = Math.max(0, Math.ceil((ms - (performance.now() - t0)) / 1000));
+      const el = main.querySelector('.qf-secs');
+      if (el) el.textContent = String(left);
+      if (left <= 0) return;
+      sounds.tick(1 - left / 6);
+      clock = setTimeout(step, Math.max(60, ms - (left - 1) * 1000 - (performance.now() - t0)));
+    };
+    step();
+  }
 
-  const liveLocal = (pub: QFPub): Seat | null => ctx.localSeats.find((s) => !pub.gone[s]) ?? null;
-  const act = (a: QFAction, seat: Seat | null) => {
-    if (seat !== null) ctx.act(a, seat);
-  };
-  const holderSeat = (pub: QFPub): Seat | null => (pass ? (liveLocal(pub) === null ? null : pub.holder) : ctx.localSeats.includes(pub.holder) ? pub.holder : null);
+  // ---- pieces ----
 
-  function holderBox(pub: QFPub, emoji: string, sub: string): HTMLElement {
-    const box = h(
+  function person(s: Seat, sub: string): HTMLElement {
+    const you = s === me;
+    const name = you ? 'You' : nameOf(s);
+    return h('div', { class: `qf-who${you ? ' you' : ''}` }, avatar(nameOf(s), s, 'md'), h('div', null, h('b', { class: name.length > 10 ? 'long' : '', text: name }), h('span', { text: sub })));
+  }
+  function slideIn(el: Element | null): void {
+    if (el && !calm()) el.animate([{ transform: 'translateX(38%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  }
+
+  function picker(p: QFPub, onPick: (s: Seat) => void): HTMLElement {
+    return h(
       'div',
-      { class: 'qf-holder' },
-      h('span', { class: 'qf-bomb', text: emoji }),
-      avatar(nameOf(pub.holder), pub.holder, 'lg'),
-      h('span', { class: 'qf-holder-name', text: nameOf(pub.holder) }),
-      h('span', { class: 'qf-holder-sub', text: sub }),
+      { class: 'qf-people' },
+      ...ctx.players
+        .filter((x) => !p.gone[x.seat])
+        .map((x) => h('button', { class: 'qf-person', attrs: { type: 'button' }, on: { click: guarded(() => onPick(x.seat)) } }, avatar(x.name, x.seat, 'sm'), h('span', { text: x.seat === me ? 'Me' : x.name }))),
     );
-    return box;
   }
 
-  function resultBody(pub: QFPub, res: QFResult): HTMLElement[] {
-    const lines: HTMLElement[] = [];
-    if (res.mini === 'bomb') lines.push(h('div', { class: 'qf-boom', text: '💥' }));
-    if (res.mini === 'bomb' && res.fuseMs !== null) lines.push(h('p', { class: 'qf-line', text: `The fuse was ${Math.round(res.fuseMs / 100) / 10} s long.` }));
-    if (res.mini === 'buzz' && res.count !== null) {
-      const ex = isBuzz(res.count, pub.buzzN) ? 'Buzz' : String(res.count);
-      lines.push(h('p', { class: 'qf-line', text: `It was ${res.count}: the right answer was "${ex}".` }));
-    }
-    if (res.taps.length > 0) {
-      lines.push(
-        h(
-          'div',
-          { class: 'qf-taps' },
-          ...res.taps.map((t, i) => h('span', { class: 'qf-tap', text: `${i + 1}. ${nameOf(t.seat)} ${t.ms} ms` })),
-        ),
-      );
-    }
-    for (const p of res.penalties) {
-      lines.push(h('p', { class: 'qf-line', text: `${nameOf(p.seat)} ${WHY_TEXT[p.why] ?? 'lost'}` }));
-    }
-    if (res.penalties.length === 0) lines.push(h('p', { class: 'qf-line', text: 'Nobody drinks this time.' }));
-    return lines;
-  }
-
-  function render(view: QFView, viewer: Seat | null): void {
-    const { pub } = view;
-    const name = MINI_NAMES[pub.mini];
-    const roundText = `Round ${pub.round} of ${pub.rounds}`;
-    const me = ctx.localSeats.find((s) => !pub.gone[s]) ?? null;
-    const item = itemText(pub.itemId);
-
-    // Sound / tick bookkeeping, one-shot per phase entry.
-    const phaseKey = `${pub.round}:${pub.phase}`;
-    const entering = phaseKey !== lastKey;
-    lastKey = phaseKey;
-
-    if (pub.phase !== 'bomb') stopTicks();
-    if (pub.phase !== 'clash') timer.sync(null, 0);
-
-    if (pub.phase === 'over') {
-      const top = Math.max(...pub.drinks);
-      const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
-      scr.setHeader('Game over', 'Finished');
-      scr.setPrompt(
-        promptCard('Quick Fire', top > 0 ? `Thirstiest: ${leaders.join(' & ')}` : 'Everyone stayed sober!', {
-          sub: `${pub.round} rounds played`,
-          tone: 'good',
-        }),
-      );
-      scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-      scr.setFooter();
-      if (entering) ctx.sound('win');
-      return;
-    }
-
-    if (pub.phase === 'intro') {
-      if (entering) ctx.sound('flip');
-      const hasItem = pub.mini === 'bomb' || pub.mini === 'clash' || pub.mini === 'rhyme' || (pub.mini === 'reflex' && pub.pass);
-      const label = pub.mini === 'rhyme' ? 'Rhyme with' : pub.mini === 'reflex' ? 'Challenge' : 'Category';
-      scr.setHeader(roundText, name);
-      scr.setPrompt(
-        h(
-          'div',
-          { class: 'qf-intro' },
-          promptCard(name, hasItem ? item : pub.mini === 'buzz' ? `Buzz on ${pub.buzzN}` : 'Be quick on the green', {
-            sub: hasItem ? `${label} · ${RULES[pub.mini]}` : RULES[pub.mini],
-          }),
-        ),
-      );
-      scr.setBody(h('div', { class: 'qf-line' }, levelBadge(pub.level)));
-      scr.setFooter(bigButton("Let's go", () => (ctx.sound('start'), act({ t: 'go' }, me)), { variant: 'primary' }));
-      return;
-    }
-
-    if (pub.phase === 'bomb') {
-      startTicks(`${pub.round}:${pub.counter}`);
-      scr.setHeader(roundText, name);
-      scr.setPrompt(promptCard('Name things in this category', item, { sub: 'Say one, then pass the bomb' }));
-      const mine = holderSeat(pub);
-      scr.setBody(holderBox(pub, '💣', 'Ticking...'));
-      scr.setFooter(
-        mine !== null
-          ? bigButton('Pass ➜', () => (ctx.sound('click'), act({ t: 'pass' }, mine)), { variant: 'primary', sub: pass ? 'tap when they have answered' : undefined })
-          : note(`${nameOf(pub.holder)} has the bomb...`, { pulse: true }),
-      );
-      return;
-    }
-
-    if (pub.phase === 'buzz') {
-      const key = `${pub.round}:${pub.count}`;
-      if (key !== peekKey) {
-        peekKey = key;
-        peek = false;
+  /** The side of the box: drag the match across it. */
+  function striker(onStrike: () => void): HTMLElement {
+    const stick = matchStick('qf-match');
+    const strip = h('div', { class: 'qf-striker', attrs: { 'aria-hidden': 'true' } }, h('span', { text: 'Swipe to strike' }), stick);
+    let from: number | null = null;
+    let done = false;
+    const move = (e: PointerEvent): void => {
+      if (from === null || done) return;
+      const max = strip.clientWidth - 150;
+      const d = Math.max(0, Math.min(max, e.clientX - from));
+      stick.style.transform = `translateX(${d}px) rotate(-6deg)`;
+      if (d >= Math.min(max * 0.75, 170) && performance.now() >= armedAt) {
+        done = true;
+        onStrike();
       }
-      const expected = isBuzz(pub.count, pub.buzzN) ? 'Buzz' : String(pub.count);
-      const mine = holderSeat(pub);
-      scr.setHeader(roundText, name);
-      scr.setPrompt(promptCard(`Buzz on ${pub.buzzN}`, `Multiples of ${pub.buzzN} or any number with a ${pub.buzzN} in it`, { sub: 'Say "Buzz" instead of the number' }));
-      const reveal = peek
-        ? h('div', { class: 'qf-buzzcard' }, h('span', { class: 'qf-holder-sub', text: `The number is ${pub.count}. Right answer:` }), h('span', { class: 'qf-bignum', text: expected }))
-        : h(
-            'div',
-            { class: 'qf-buzzcard' },
-            h('span', { class: 'qf-holder-sub', text: 'Say it first, then check' }),
-            h('button', {
-              class: 'btn tiny',
-              text: '👀 Check the answer',
-              attrs: { type: 'button' },
-              on: {
-                click: () => {
-                  peek = true;
-                  if (lastView) render(lastView.view, lastView.viewer);
-                },
-              },
-            }),
-          );
-      scr.setBody(holderBox(pub, '🔢', `${nameOf(pub.holder)}, you're up`), reveal);
-      scr.setFooter(
-        buttonRow(
-          bigButton('Said it ✓', () => (ctx.sound('claim'), act({ t: 'said' }, mine)), { variant: 'good', disabled: mine === null }),
-          bigButton('Messed up ✗', () => (ctx.sound('error'), act({ t: 'oops' }, me)), { variant: 'danger' }),
-        ),
-      );
-      return;
-    }
-
-    if (pub.phase === 'clash') {
-      const mine = holderSeat(pub);
-      scr.setHeader(roundText, name);
-      scr.setPrompt(promptCard('Name one in this category', item, { sub: 'Repeat or freeze: drink' }));
-      timer.sync(`${pub.round}:${pub.counter}`, pub.limitMs ?? 5000);
-      timer.onDone = () => ctx.sound('error');
-      scr.setBody(holderBox(pub, '⚡', `${nameOf(pub.holder)}, 5 seconds!`), h('div', { class: 'qf-timer-row' }, timer.el));
-      scr.setFooter(
-        buttonRow(
-          bigButton('Got it ✓', () => (ctx.sound('claim'), act({ t: 'ok' }, mine)), { variant: 'good', disabled: mine === null }),
-          bigButton('Fail ✗', () => (ctx.sound('error'), act({ t: 'fail' }, me)), { variant: 'danger', sub: 'repeat or nothing' }),
-        ),
-      );
-      return;
-    }
-
-    if (pub.phase === 'reflex') {
-      scr.setHeader(roundText, name);
-      if (pub.pass) {
-        const go = pub.stage === 'go';
-        if (go && entering) ctx.sound('start');
-        scr.setPrompt(
-          h(
-            'div',
-            { class: `qf-reflex ${go ? 'go' : 'wait'}` },
-            h('span', { class: 'qf-reflex-big', text: go ? 'GO!' : 'Wait...' }),
-            h('span', { class: 'qf-reflex-sub', text: item }),
-          ),
-        );
-        if (!go) {
-          scr.setBody(note('Hold the pose, watch for green...', { pulse: true }));
-          scr.setFooter();
-        } else {
-          scr.setBody(
-            h('div', { class: 'qf-pickhead', text: 'Who was last? Tap them' }),
-            seatPicker(ctx.players, (s) => (ctx.sound('hit'), act({ t: 'loser', seat: s }, me)), { filter: (p) => !pub.gone[p.seat] }),
-          );
-          scr.setFooter();
-        }
-        return;
-      }
-      // Online: every phone is a button.
-      const iTapped = viewer !== null && pub.tapped.includes(viewer);
-      const iFalse = viewer !== null && pub.falseStarts.includes(viewer);
-      const canTap = viewer !== null && !pub.gone[viewer] && !iTapped && !iFalse;
-      let cls = 'wait';
-      let big = 'Wait...';
-      let sub = "Don't tap until it turns green";
-      if (iFalse) {
-        cls = 'bad';
-        big = 'Too early!';
-        sub = 'False start: 3 sips';
-      } else if (pub.stage === 'go') {
-        cls = iTapped ? 'done' : 'go';
-        big = iTapped ? 'Tapped' : 'TAP!';
-        sub = iTapped ? `${pub.tapped.length} of ${pub.n - pub.gone.filter(Boolean).length} in` : 'Fastest wins, last one drinks';
-      }
-      if (entering && pub.stage === 'go') ctx.sound('start');
-      const btn = h(
-        'div',
-        { class: `qf-reflex ${cls}`, attrs: { role: 'button', tabindex: '0', 'aria-label': big } },
-        h('span', { class: 'qf-reflex-big', text: big }),
-        h('span', { class: 'qf-reflex-sub', text: sub }),
-      );
-      if (canTap) {
-        btn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          act({ t: 'tap' }, viewer);
-        });
-        btn.addEventListener('keydown', (e) => {
-          if (e.key === ' ' || e.key === 'Enter') act({ t: 'tap' }, viewer);
-        });
-      }
-      scr.setPrompt();
-      scr.setBody(btn);
-      scr.setFooter();
-      return;
-    }
-
-    if (pub.phase === 'rhyme') {
-      scr.setHeader(roundText, name);
-      scr.setPrompt(promptCard('Rhyme with', item, { sub: 'Go round the table. Repeats and blanks lose.' }));
-      scr.setBody(
-        h('div', { class: 'qf-pickhead', text: 'Who dried up? Tap them' }),
-        seatPicker(ctx.players, (s) => (ctx.sound('hit'), act({ t: 'loser', seat: s }, me)), { filter: (p) => !pub.gone[p.seat] }),
-      );
-      scr.setFooter();
-      return;
-    }
-
-    // result
-    const res = pub.result!;
-    if (entering) ctx.sound(res.mini === 'bomb' ? 'lose' : 'hit');
-    scr.setHeader(roundText, 'Drink up');
-    scr.setPrompt(promptCard(name, res.penalties.length ? 'Drink up!' : 'Phew!', { tone: 'bad' }));
-    who.set({
-      key: `${pub.round}`,
-      drinkers: res.penalties.map((p) => ({ seat: p.seat, name: nameOf(p.seat), drink: p.drink })),
-      rules: undefined,
-      confirmLabel: pub.round >= pub.rounds ? 'Finish 🍻' : 'Cheers, next 🍻',
-      disabled: me === null,
-      onConfirm: (water) => {
-        ctx.sound('chips');
-        act({ t: 'next', water }, me);
-      },
+    };
+    const stop = (): void => {
+      from = null;
+      if (!done) stick.style.transform = '';
+    };
+    strip.addEventListener('pointerdown', (e) => {
+      from = e.clientX;
+      strip.setPointerCapture(e.pointerId);
     });
-    scr.setBody(...resultBody(pub, res), res.penalties.length ? who.el : null);
-    if (!res.penalties.length) {
-      scr.setFooter(bigButton('Next', () => act({ t: 'next', water: [] }, me), { variant: 'primary' }));
-    } else {
-      scr.setFooter();
+    strip.addEventListener('pointermove', move);
+    strip.addEventListener('pointerup', stop);
+    strip.addEventListener('pointercancel', stop);
+    return strip;
+  }
+
+  function paintHead(p: QFPub, burnt: boolean): void {
+    const question = p.phase === 'intro' || p.phase === 'result' ? '' : p.mini === 'buzz' ? `Buzz on ${p.buzzN}` : p.mini === 'reflex' && !p.pass ? 'Wait for the flame' : itemText(p.itemId);
+    const kicker = p.mini === 'buzz' || (p.mini === 'reflex' && !p.pass) ? '' : itemLabel(p.mini);
+    root.dataset.mini = p.mini;
+    part(head, [p.round, p.phase === 'intro', burnt, question], () => [
+      label(p.mini, burnt),
+      question ? h('div', { class: 'qf-q' }, kicker ? h('span', { text: kicker }) : null, h('b', { class: question.length > 34 ? 'long' : '', text: question })) : null,
+    ]);
+    head.classList.toggle('small', !!question);
+  }
+
+  function paintTools(): void {
+    part(tools, [!!ctx.requestEnd], () => [ctx.requestEnd ? h('button', { class: 'btn', text: 'End game', attrs: { type: 'button' }, on: { click: ctx.requestEnd } }) : null]);
+  }
+
+  // ---- phases ----
+
+  function paintIntro(p: QFPub): void {
+    const mine = isLocal(p.holder);
+    const item = p.mini === 'buzz' ? '' : itemText(p.itemId);
+    part(main, ['intro', p.round], () => [
+      item ? h('div', { class: 'qf-card' }, h('span', { text: itemLabel(p.mini) }), h('b', { class: item.length > 34 ? 'long' : '', text: item }), p.maxLevel > 1 ? h('i', { text: LEVELS[p.level].label }) : null) : null,
+      h('p', { class: 'qf-rule', text: ruleOf(p) }),
+    ]);
+    part(foot, ['intro', p.round, p.holder], () => {
+      if (!mine) return [waiting(`${nameOf(p.holder)} strikes the match`)];
+      const go = (): void => {
+        sounds.strike();
+        act({ t: 'go' }, p.holder);
+      };
+      return [me === null ? h('p', { class: 'qf-wait', text: p.mini === 'reflex' ? 'Put the phone where all can see it' : `Give the phone to ${nameOf(p.holder)}` }) : null, striker(go), button('Strike the match', 'primary', go)];
+    });
+  }
+
+  function paintBomb(p: QFPub, turned: boolean): void {
+    const mine = isLocal(p.holder);
+    if (!main.querySelector('.qf-bomb')) sig.delete(main);
+    part(main, ['bomb', p.round], () => [bomb(), h('div', { class: 'qf-slot' })]);
+    part(main.querySelector<HTMLElement>('.qf-slot')!, [p.counter], () => [person(p.holder, p.holder === me ? 'have the bomb' : 'has the bomb')]);
+    if (turned) slideIn(main.querySelector('.qf-who'));
+    part(foot, ['bomb', p.counter], () => [
+      mine ? button('Pass it on', 'primary huge', () => (sounds.pass(), act({ t: 'pass', turn: p.counter }, p.holder)), me === null ? `then hand over the phone` : 'when you have said one') : waiting('Say nothing, sweat a little'),
+    ]);
+  }
+
+  function paintBuzz(p: QFPub, turned: boolean): void {
+    const mine = isLocal(p.holder);
+    part(main, ['buzz', p.counter, peek], () => [
+      person(p.holder, p.holder === me ? 'say the next number' : 'says the next number'),
+      peek
+        ? h('div', { class: 'qf-card answer' }, h('span', { text: `Number ${p.count}: the right answer is` }), h('b', { text: isBuzz(p.count, p.buzzN) ? 'Buzz' : String(p.count) }))
+        : h('button', { class: 'btn qf-peek', text: 'Said it? Check the answer', attrs: { type: 'button' }, on: { click: () => ((peek = true), sounds.tap(), paint(false)) } }),
+    ]);
+    if (turned) slideIn(main.querySelector('.qf-who'));
+    part(foot, ['buzz', p.counter, p.prev], () => {
+      if (!mine) return [waiting(`${nameOf(p.holder)} keeps the count going`)];
+      return [
+        button('Right, next', 'primary huge', () => (sounds.pass(), act({ t: 'said', turn: p.counter }, p.holder))),
+        h(
+          'div',
+          { class: 'qf-pair' },
+          button(me === null ? `${nameOf(p.holder)} got it wrong` : 'I got it wrong', 'dark', () => act({ t: 'oops', turn: p.counter, prev: false }, p.holder)),
+          p.prev === null ? null : button(`${nameOf(p.prev)} was wrong`, 'dark', () => act({ t: 'oops', turn: p.counter, prev: true }, p.holder)),
+        ),
+      ];
+    });
+  }
+
+  function paintClash(p: QFPub, turned: boolean): void {
+    const mine = isLocal(p.holder);
+    const fresh = part(main, ['clash', p.counter], () => [
+      h('div', { class: 'qf-burn', attrs: { role: 'timer', 'aria-label': 'Five seconds' } }, h('div', { class: 'qf-track' }, h('div', { class: 'qf-stick' }), h('div', { class: 'qf-fire' }, flame('qf-flame'))), h('b', { class: 'qf-secs' })),
+      person(p.holder, p.holder === me ? 'name one now' : 'names one now'),
+    ]);
+    if (fresh) runMatch(p.limitMs ?? 5000);
+    if (turned) slideIn(main.querySelector('.qf-who'));
+    part(foot, ['clash', p.counter, p.prev], () => {
+      if (!mine) return [waiting(`Listen for a repeat`)];
+      return [
+        button('Said one', 'primary huge', () => (sounds.pass(), act({ t: 'ok', turn: p.counter }, p.holder)), me === null ? 'then hand over the phone' : undefined),
+        h(
+          'div',
+          { class: 'qf-pair' },
+          button(me === null ? `${nameOf(p.holder)} is stuck` : "I'm stuck", 'dark', () => act({ t: 'fail', turn: p.counter, prev: false }, p.holder)),
+          p.prev === null ? null : button(`${nameOf(p.prev)} repeated`, 'dark', () => act({ t: 'fail', turn: p.counter, prev: true }, p.holder)),
+        ),
+      ];
+    });
+  }
+
+  function paintReflex(p: QFPub): void {
+    const go = p.stage === 'go';
+    if (go && litAt === null) {
+      // The clock starts when the flame is really on this screen.
+      litAt = performance.now();
+      requestAnimationFrame(() => (litAt = performance.now()));
+      sounds.go();
     }
+    if (p.pass) {
+      part(main, ['reflex', p.round, go], () => [
+        h('div', { class: `qf-pad ${go ? 'go' : 'wait'}`, attrs: { 'aria-live': 'assertive' } }, go ? flame('qf-flame') : matchStick('qf-match'), h('b', { text: go ? 'Go!' : 'Wait' }), go ? null : h('span', { text: 'Eyes on the match, phone in the middle' })),
+        go ? h('p', { class: 'qf-ask', text: 'Who was last?' }) : null,
+        go ? picker(p, (s) => (sounds.tap(), act({ t: 'loser', seat: s }, liveLocal(p)))) : null,
+      ]);
+      part(foot, ['none'], () => []);
+      return;
+    }
+    const seat = ctx.localSeats[0]!;
+    const early = p.falseStarts.includes(seat);
+    const tapped = p.tapped.includes(seat) || tapSent;
+    const live = p.gone.filter((g) => !g).length;
+    const state = early ? 'early' : tapped && go ? 'done' : go ? 'go' : 'wait';
+    part(main, ['reflex', p.round, state], () => {
+      const pad = h(
+        'button',
+        { class: `qf-pad ${state}`, attrs: { type: 'button', 'aria-live': 'assertive' } },
+        state === 'go' ? flame('qf-flame') : state === 'early' ? smoke() : matchStick('qf-match'),
+        h('b', { text: state === 'go' ? 'Tap!' : state === 'done' ? 'Got it' : state === 'early' ? 'Too early' : 'Wait' }),
+        h('span', { text: state === 'go' ? 'Anywhere in here' : state === 'done' ? 'Waiting for the others' : state === 'early' ? 'That one is on you' : 'Tap when it lights, not before' }),
+      );
+      const tap = (at: number): void => {
+        if (tapSent || early) return;
+        tapSent = true;
+        sounds.tap();
+        act({ t: 'tap', ms: litAt === null ? null : Math.max(0, Math.min(60_000, Math.round(at - litAt))) }, seat);
+        paint(false);
+      };
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        tap(Math.min(e.timeStamp || performance.now(), performance.now()));
+      });
+      pad.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') tap(performance.now());
+      });
+      return [pad];
+    });
+    const inn = p.tapped.length + p.falseStarts.length;
+    part(foot, ['reflex', go, inn, live], () => [waiting(go || inn ? `${inn} of ${live} have tapped` : 'Any second now')]);
+  }
+
+  const liveLocal = (p: QFPub): Seat => ctx.localSeats.find((s) => !p.gone[s]) ?? ctx.localSeats[0]!;
+
+  function paintRhyme(p: QFPub): void {
+    const judge = isLocal(p.holder);
+    part(main, ['rhyme', p.round, p.holder, p.gone], () =>
+      judge
+        ? [h('p', { class: 'qf-ask', text: me === null ? `${nameOf(p.holder)} starts. Who ran dry?` : 'You start. Who ran dry?' }), picker(p, (s) => act({ t: 'loser', seat: s }, p.holder))]
+        : [person(p.holder, 'starts, then go round the table')],
+    );
+    part(foot, ['rhyme', p.round, p.holder], () => (judge ? [] : [button('I ran dry', 'primary huge', () => act({ t: 'loser', seat: me! }, me!))]));
+  }
+
+  function paintResult(p: QFPub, entering: boolean): void {
+    const r = p.result!;
+    const losers = losersOf(p);
+    const fact =
+      r.mini === 'bomb' && r.fuseMs !== null
+        ? `The fuse was ${(r.fuseMs / 1000).toFixed(1)} seconds`
+        : r.mini === 'buzz' && r.count !== null
+          ? `Number ${r.count} is ${isBuzz(r.count, p.buzzN) ? '“Buzz”' : `just ${r.count}`}`
+          : '';
+    part(main, ['result', p.round, p.water, p.gone], () => [
+      h(
+        'div',
+        { class: `qf-losers${r.penalties.length > 3 ? ' many' : ''}` },
+        r.penalties.length === 0 ? h('p', { class: 'qf-ask', text: 'Nobody got burnt' }) : null,
+        ...r.penalties.map((x) => {
+          const wet = p.water.includes(x.seat);
+          const you = x.seat === me;
+          const b = h(
+            'button',
+            { class: `qf-water${wet ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(wet), 'aria-label': `${nameOf(x.seat)}: water instead` }, on: { click: () => (sounds.pour(), act({ t: 'water', on: !wet }, x.seat)) } },
+            wet ? '💧 Water' : 'Water?',
+          );
+          b.disabled = !isLocal(x.seat) || p.gone[x.seat]!;
+          return h(
+            'div',
+            { class: 'qf-loser' },
+            avatar(nameOf(x.seat), x.seat, 'sm'),
+            h('div', null, h('b', { class: !you && nameOf(x.seat).split(' ').some((w) => w.length > 8) ? 'long' : '', text: you ? 'You' : nameOf(x.seat) }), h('span', { text: whyText(x.why) })),
+            h('strong', { text: p.gone[x.seat] ? 'left' : wet ? 'a glass' : drinkText(x.drink) }),
+            isLocal(x.seat) || wet ? b : null,
+          );
+        }),
+      ),
+      fact ? h('p', { class: 'qf-fact', text: fact }) : null,
+      r.taps.length ? h('ol', { class: 'qf-times', attrs: { 'aria-label': 'Reaction times' } }, ...r.taps.map((t, i) => h('li', null, h('i', { text: String(i + 1) }), h('span', { text: t.seat === me ? 'You' : nameOf(t.seat) }), h('b', { text: `${t.ms} ms` })))) : null,
+    ]);
+    const mine = losers.length ? losers.find(isLocal) : liveLocal(p);
+    part(foot, ['result', p.round, mine ?? null], () => [
+      mine === undefined
+        ? waiting(losers.length === 1 ? `${nameOf(losers[0]!)} drinks, then the next box` : `${plural(losers.length, 'player')} drink, then the next box`)
+        : button(losers.length ? 'Cheers!' : 'Next box', 'primary', () => (losers.length ? sounds.cheers() : sounds.tap(), act({ t: 'next' }, mine)), p.round >= p.rounds ? 'then close the tin' : 'then the next box'),
+    ]);
+    if (!entering) return;
+    if (r.mini === 'bomb') sounds.boom();
+    else if (losers.length) sounds.fizzle();
+    if (calm() || !losers.length) return;
+    head.querySelector('.qf-label')?.animate([{ transform: 'scale(1.18) rotate(-4deg)' }, { transform: 'scale(.97) rotate(1deg)', offset: 0.6 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
+    const cloud = smoke();
+    head.append(cloud);
+    cloud.animate([{ transform: 'translate(-50%, 0) scale(.5)', opacity: 0.95 }, { transform: 'translate(-50%, -60%) scale(1.7)', opacity: 0 }], { duration: 900, easing: 'ease-out', fill: 'forwards' }).onfinish = () => cloud.remove();
+  }
+
+  function paint(entering: boolean, turned = false): void {
+    const p = pub;
+    if (!p) return;
+    const over = p.phase === 'over';
+    root.classList.toggle('over', over);
+    closed.hidden = !over;
+    if (over) {
+      closed.replaceChildren(renderResults({ pub: p, players: ctx.players, localSeats: ctx.localSeats }));
+      return;
+    }
+    root.dataset.phase = p.phase;
+    paintHead(p, p.phase === 'result' && p.result!.penalties.length > 0);
+    head.querySelector('.qf-label')?.setAttribute('aria-label', MINI_NAMES[p.mini]);
+    paintTools();
+    if (p.phase === 'intro') paintIntro(p);
+    else if (p.phase === 'bomb') paintBomb(p, turned);
+    else if (p.phase === 'buzz') paintBuzz(p, turned);
+    else if (p.phase === 'clash') paintClash(p, turned);
+    else if (p.phase === 'reflex') paintReflex(p);
+    else if (p.phase === 'rhyme') paintRhyme(p);
+    else paintResult(p, entering);
   }
 
   return {
-    update(view, viewer) {
-      lastView = { view, viewer };
-      render(view, viewer);
+    update(view) {
+      const p = view.pub;
+      const first = pub === null;
+      pub = p;
+      const pk = `${p.round}:${p.phase}`;
+      const tk = `${pk}:${p.counter}`;
+      const entering = pk !== phaseKey;
+      const turned = tk !== turnKey && !entering;
+      if (tk !== turnKey) {
+        peek = false;
+        armedAt = performance.now() + (p.phase === 'result' ? GUARD_RESULT_MS : GUARD_MS);
+      }
+      if (entering) {
+        stopClock();
+        litAt = null;
+        tapSent = false;
+        main.scrollTop = 0;
+        // Somebody else struck it: the flare is for everybody.
+        if (!first && p.phase !== 'intro' && p.phase !== 'result' && p.phase !== 'over' && !isLocal(p.holder)) sounds.strike();
+        if (p.phase === 'over' && !first) sounds.tin();
+      }
+      phaseKey = pk;
+      turnKey = tk;
+      paint(entering, turned);
+      if (entering && p.phase === 'bomb') runFuse();
+      if (entering && p.phase === 'intro' && !calm()) head.querySelector('.qf-label')?.animate([{ transform: 'translateY(-30px) rotate(-5deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'ease-out' });
+      root.classList.toggle('settling', entering && p.phase === 'result');
+      if (entering && p.phase === 'result') setTimeout(() => root.classList.remove('settling'), GUARD_RESULT_MS);
     },
     destroy() {
-      stopTicks();
-      timer.destroy();
-      who.el.remove();
-      scr.destroy();
+      stopClock();
+      root.remove();
     },
   };
 }

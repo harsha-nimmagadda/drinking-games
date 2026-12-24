@@ -1,4 +1,4 @@
-import { thirstiest } from '../outcome';
+import { seatTokens } from '../outcome';
 import { eligible, pickPrompt, type Prompt } from '../../drink/content';
 import { drinkUnits, parseDrink, scaleDrink, type Drink } from '../../drink/drinks';
 import { DEFAULT_RULES, parseRules, type Level, type NightRules } from '../../drink/night';
@@ -15,9 +15,9 @@ const ANY_ITEM: ReadonlyMap<string, Prompt> = new Map([...CATEGORY_BY_ID, ...ITE
 export type MiniId = 'bomb' | 'buzz' | 'clash' | 'reflex' | 'rhyme';
 export const MINI_IDS: readonly MiniId[] = ['bomb', 'buzz', 'clash', 'reflex', 'rhyme'];
 export const MINI_NAMES: Record<MiniId, string> = {
-  bomb: 'Hot Potato Bomb',
+  bomb: 'Hot Potato',
   buzz: 'Buzz Count',
-  clash: 'Category Clash',
+  clash: 'Word Clash',
   reflex: 'Reflex',
   rhyme: 'Rhyme Chain',
 };
@@ -64,7 +64,11 @@ export const REFLEX_WAIT_MS: Record<Difficulty, [number, number]> = { normal: [2
 export const REFLEX_TIMEOUT_MS = 3000;
 export const CLASH_LIMIT_MS = 5000;
 /** Network slack added to the Category Clash turn timer before the host declares a timeout. */
-export const CLASH_GRACE_MS = 400;
+export const CLASH_GRACE_MS = 700;
+/** Nobody reacts to green faster than this: anything quicker is a guess, and counts as this. */
+export const REFLEX_MIN_MS = 80;
+/** Longest trip from a phone to the host that is believed: a claimed reaction can be at most this much older. */
+export const REFLEX_LAG_MS = 1200;
 export const BOMB_SIPS = 3;
 export const CLASH_SIPS = 2;
 export const REFLEX_LAST_SIPS = 2;
@@ -85,7 +89,14 @@ export function buzzSips(count: number): number {
 export type Phase = 'intro' | 'bomb' | 'buzz' | 'clash' | 'reflex' | 'rhyme' | 'result' | 'over';
 export type Why = 'boom' | 'buzz' | 'fail' | 'time' | 'last' | 'slow' | 'false' | 'picked';
 export type Stage = 'wait' | 'go';
-export type EndReason = 'rounds' | 'left';
+export type EndReason = 'rounds' | 'left' | 'ended';
+
+/** One finished round for the collection: who lost it, and the quickest reaction. */
+export interface Box {
+  mini: MiniId;
+  lost: { seat: Seat; why: Why }[];
+  best: Tap | null;
+}
 
 export interface Penalty {
   seat: Seat;
@@ -124,7 +135,9 @@ export interface QFState {
   bag: MiniId[];
   /** Whose turn: bomb holder / buzz speaker / clash speaker. */
   holder: Seat;
-  /** Bumped whenever a timed turn (re)starts, so UIs restart their timer. */
+  /** Who had the turn just before (null: nobody to blame). */
+  prev: Seat | null;
+  /** Bumped with every new turn. Turn actions name it, so a late or double tap never hits the next player. */
   counter: number;
   // bomb (HIDDEN: never in the public view until it has exploded)
   explodesAt: number;
@@ -141,38 +154,50 @@ export interface QFState {
   tapped: Tap[];
   falseStarts: Seat[];
   result: QFResult | null;
+  /** Losers of this round who take water instead. */
+  water: Seat[];
+  waters: number[];
+  log: Box[];
   drinks: number[];
   gone: boolean[];
   endReason: EndReason | null;
 }
 
 export type QFAction =
+  /** Strike the match. */
   | { t: 'go' }
-  | { t: 'next'; water?: Seat[] }
-  | { t: 'pass' }
-  | { t: 'said' }
-  | { t: 'oops' }
-  | { t: 'ok' }
-  | { t: 'fail' }
-  | { t: 'tap' }
-  | { t: 'loser'; seat: Seat };
+  | { t: 'next' }
+  /** A loser, for themselves. */
+  | { t: 'water'; on: boolean }
+  | { t: 'pass'; turn: number }
+  | { t: 'said'; turn: number }
+  /** Buzz: the speaker messed up, or (`prev`) the one before them did. */
+  | { t: 'oops'; turn: number; prev: boolean }
+  | { t: 'ok'; turn: number }
+  | { t: 'fail'; turn: number; prev: boolean }
+  /** Online reflex: the reaction this phone measured from its own green, or null if it was still showing "wait". */
+  | { t: 'tap'; ms: number | null }
+  | { t: 'loser'; seat: Seat }
+  | { t: 'end' };
 
 export function parseAction(x: unknown): QFAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
   switch (x.t) {
     case 'go':
+    case 'next':
+    case 'end':
+      return { t: x.t };
+    case 'water':
+      return typeof x.on === 'boolean' ? { t: 'water', on: x.on } : null;
     case 'pass':
     case 'said':
-    case 'oops':
     case 'ok':
+      return isInt(x.turn, 0, 1_000_000) ? { t: x.t, turn: x.turn } : null;
+    case 'oops':
     case 'fail':
+      return isInt(x.turn, 0, 1_000_000) && typeof x.prev === 'boolean' ? { t: x.t, turn: x.turn, prev: x.prev } : null;
     case 'tap':
-      return { t: x.t };
-    case 'next': {
-      if (x.water === undefined) return { t: 'next', water: [] };
-      if (!isIntArray(x.water, null, 0, 15) || x.water.length > 16) return null;
-      return { t: 'next', water: [...new Set(x.water)] };
-    }
+      return x.ms === null || isInt(x.ms, 0, 60_000) ? { t: 'tap', ms: x.ms } : null;
     case 'loser':
       return isInt(x.seat, 0, 15) ? { t: 'loser', seat: x.seat } : null;
     default:
@@ -191,7 +216,9 @@ export interface QFPub {
   level: Level;
   maxLevel: Level;
   itemId: string | null;
+  /** Whose turn; in the intro who strikes the match; in Rhyme Chain who starts and calls the loser. */
   holder: Seat;
+  prev: Seat | null;
   counter: number;
   /** Clash only: the per-turn limit (null otherwise). */
   limitMs: number | null;
@@ -205,6 +232,9 @@ export interface QFPub {
   tapped: Seat[];
   falseStarts: Seat[];
   result: QFResult | null;
+  water: Seat[];
+  waters: number[];
+  log: Box[];
   drinks: number[];
   gone: boolean[];
   endReason: EndReason | null;
@@ -224,6 +254,7 @@ export function publicView(s: QFState): QFPub {
     maxLevel: s.settings.night.level,
     itemId: s.itemId,
     holder: s.holder,
+    prev: s.prev,
     counter: s.counter,
     limitMs: s.phase === 'clash' ? CLASH_LIMIT_MS : null,
     buzzN: s.buzzN,
@@ -234,6 +265,9 @@ export function publicView(s: QFState): QFPub {
     tapped: s.phase === 'reflex' && s.stage === 'go' ? s.tapped.map((t) => t.seat) : [],
     falseStarts: s.phase === 'reflex' ? s.falseStarts.slice() : [],
     result: s.result,
+    water: s.water.slice(),
+    waters: s.waters.slice(),
+    log: s.log,
     drinks: s.drinks.slice(),
     gone: s.gone.slice(),
     endReason: s.endReason,
@@ -270,6 +304,26 @@ function parseResult(x: unknown, n: number): QFResult | null | undefined {
   return { mini: x.mini as MiniId, penalties, fuseMs: x.fuseMs as number | null, count: x.count as number | null, taps };
 }
 
+function parseLog(x: unknown, n: number): Box[] | null {
+  if (!Array.isArray(x) || x.length > 20) return null;
+  const out: Box[] = [];
+  for (const b of x) {
+    if (!isObj(b) || !MINI_IDS.includes(b.mini as MiniId) || !Array.isArray(b.lost) || b.lost.length > 16) return null;
+    const lost: Box['lost'] = [];
+    for (const l of b.lost) {
+      if (!isObj(l) || !isInt(l.seat, 0, n - 1) || !WHYS.includes(l.why as Why)) return null;
+      lost.push({ seat: l.seat, why: l.why as Why });
+    }
+    let best: Tap | null = null;
+    if (b.best !== null) {
+      if (!isObj(b.best) || !isInt(b.best.seat, 0, n - 1) || !isInt(b.best.ms, 0, 600_000)) return null;
+      best = { seat: b.best.seat, ms: b.best.ms };
+    }
+    out.push({ mini: b.mini as MiniId, lost, best });
+  }
+  return out;
+}
+
 export function parseView(x: unknown): QFView | null {
   if (!isObj(x) || !isObj(x.pub)) return null;
   if (x.priv !== null && x.priv !== undefined) return null;
@@ -283,6 +337,7 @@ export function parseView(x: unknown): QFView | null {
   if (!isInt(p.maxLevel, 1, 4) || !isInt(p.level, 1, p.maxLevel)) return null;
   if (!(p.itemId === null || (isStr(p.itemId, 32) && ANY_ITEM.has(p.itemId)))) return null;
   if (!isInt(p.holder, 0, n - 1)) return null;
+  if (!(p.prev === null || isInt(p.prev, 0, n - 1))) return null;
   if (!isInt(p.counter, 0, 1_000_000)) return null;
   if (!(p.limitMs === null || isInt(p.limitMs, 1, 600_000))) return null;
   if (!isInt(p.buzzN, 0, 9)) return null;
@@ -294,9 +349,13 @@ export function parseView(x: unknown): QFView | null {
   if (!isIntArray(p.falseStarts, null, 0, n - 1) || p.falseStarts.length > n) return null;
   const result = parseResult(p.result, n);
   if (result === undefined) return null;
+  const log = parseLog(p.log, n);
+  if (!log) return null;
+  if (!isIntArray(p.water, null, 0, n - 1) || p.water.length > n) return null;
+  if (!isIntArray(p.waters, n, 0, 100_000)) return null;
   if (!isIntArray(p.drinks, n, 0, 100_000)) return null;
   if (!Array.isArray(p.gone) || p.gone.length !== n || !p.gone.every((v) => typeof v === 'boolean')) return null;
-  if (!(p.endReason === null || p.endReason === 'rounds' || p.endReason === 'left')) return null;
+  if (!(p.endReason === null || p.endReason === 'rounds' || p.endReason === 'left' || p.endReason === 'ended')) return null;
   return {
     pub: {
       n,
@@ -308,6 +367,7 @@ export function parseView(x: unknown): QFView | null {
       maxLevel: p.maxLevel as Level,
       itemId: p.itemId as string | null,
       holder: p.holder,
+      prev: p.prev,
       counter: p.counter,
       limitMs: p.limitMs as number | null,
       buzzN: p.buzzN,
@@ -318,6 +378,9 @@ export function parseView(x: unknown): QFView | null {
       tapped: p.tapped,
       falseStarts: p.falseStarts,
       result,
+      water: p.water,
+      waters: p.waters,
+      log,
       drinks: p.drinks,
       gone: p.gone as boolean[],
       endReason: p.endReason as EndReason | null,
@@ -373,10 +436,17 @@ const sipDrink = (s: QFState, sips: number): Drink => scaleDrink({ k: 'sip', n: 
 const penalty = (s: QFState, seat: Seat, sips: number, why: Why): Penalty => ({ seat, drink: sipDrink(s, sips), why });
 
 function endRound(s: QFState, result: QFResult): QFState {
-  return { ...s, phase: 'result', result };
+  const quick = result.taps.reduce<Tap | null>((a, t) => (a && a.ms <= t.ms ? a : t), null);
+  const box: Box = { mini: result.mini, lost: result.penalties.map((p) => ({ seat: p.seat, why: p.why })), best: quick };
+  return { ...s, phase: 'result', result, water: [], log: [...s.log, box] };
 }
 
 const authorised = (s: QFState, seat: Seat): boolean => s.mode === 'pass' || seat === s.holder;
+
+/** The turn goes to the next player round the table; `blame`: they may still say that this one was wrong. */
+function nextTurn(s: QFState, now: number, blame = true): QFState {
+  return { ...s, prev: blame ? s.holder : null, holder: nextLive(s, s.holder), counter: s.counter + 1, turnStart: now };
+}
 
 function startRound(s: QFState, round: number): QFState {
   const rng = makeRng(s.rng);
@@ -389,7 +459,8 @@ function startRound(s: QFState, round: number): QFState {
   const mini = bag.shift()!;
   const maxLevel = s.settings.night.level;
   const target = scheduledLevel(round, s.settings.rounds, maxLevel);
-  const live = liveSeats(s).length;
+  const seats = liveSeats(s);
+  const live = seats.length;
   let deck: readonly Prompt[] | null = null;
   if (mini === 'bomb' || mini === 'clash') deck = CATEGORIES;
   else if (mini === 'rhyme') deck = RHYME_WORDS;
@@ -407,6 +478,7 @@ function startRound(s: QFState, round: number): QFState {
     }
   }
   const buzzN = mini === 'buzz' ? (s.settings.difficulty === 'hard' ? 3 + rng.int(7) : 7) : 0;
+  const holder = seats[rng.int(live)] ?? 0;
   return {
     ...s,
     rng: rng.state(),
@@ -414,6 +486,10 @@ function startRound(s: QFState, round: number): QFState {
     phase: 'intro',
     mini,
     bag,
+    holder,
+    prev: null,
+    counter: s.counter + 1,
+    water: [],
     level: item ? item.level : target,
     itemId: item ? item.id : null,
     usedIds: item ? [...used, item.id] : used,
@@ -445,21 +521,25 @@ function reflexPending(s: QFState): Seat[] {
 
 function reflexFinish(s: QFState): QFState {
   const pens: Penalty[] = s.falseStarts.filter((i) => !s.gone[i]).map((i) => penalty(s, i, REFLEX_FALSE_SIPS, 'false'));
-  const tappers = s.tapped.filter((t) => !s.gone[t.seat]);
+  // By reaction, not by arrival: a slow connection costs nobody a drink.
+  const taps = s.tapped.slice().sort((a, b) => a.ms - b.ms);
+  const tappers = taps.filter((t) => !s.gone[t.seat]);
   const missing = reflexPending(s);
   if (missing.length > 0) {
     for (const i of missing) pens.push(penalty(s, i, REFLEX_LAST_SIPS, 'slow'));
   } else if (tappers.length >= 2) {
-    pens.push(penalty(s, tappers[tappers.length - 1]!.seat, REFLEX_LAST_SIPS, 'last'));
+    // A dead heat for last is shared; a dead heat all round costs nobody anything.
+    const worst = tappers[tappers.length - 1]!.ms;
+    if (tappers[0]!.ms < worst) for (const t of tappers) if (t.ms === worst) pens.push(penalty(s, t.seat, REFLEX_LAST_SIPS, 'last'));
   }
-  return endRound(s, { mini: 'reflex', penalties: pens, fuseMs: null, count: null, taps: s.tapped.slice() });
+  return endRound(s, { mini: 'reflex', penalties: pens, fuseMs: null, count: null, taps });
 }
 
 /** Finish an online reflex if everyone is accounted for (or time ran out). */
 function reflexMaybeFinish(s: QFState, now: number): QFState {
   if (s.phase !== 'reflex' || s.mode === 'pass') return s;
   if (reflexPending(s).length === 0) return reflexFinish(s);
-  if (s.stage === 'go' && now >= s.goAt + REFLEX_TIMEOUT_MS) return reflexFinish(s);
+  if (s.stage === 'go' && now >= s.goAt + REFLEX_TIMEOUT_MS + REFLEX_LAG_MS) return reflexFinish(s);
   return s;
 }
 
@@ -494,6 +574,10 @@ export function init(players: PlayerInfo[], rawSettings: QFSettings, seed: numbe
     tapped: [],
     falseStarts: [],
     result: null,
+    prev: null,
+    water: [],
+    waters: Array<number>(n).fill(0),
+    log: [],
     drinks: Array<number>(n).fill(0),
     gone: Array<boolean>(n).fill(false),
     endReason: null,
@@ -506,13 +590,14 @@ export function apply(s: QFState, seat: Seat, a: QFAction, now: number): QFState
   if (seat < 0 || seat >= s.n || s.gone[seat] || s.phase === 'over') return null;
 
   switch (a.t) {
+    case 'end':
+      return { ...s, phase: 'over', endReason: 'ended' };
+
     case 'go': {
-      if (s.phase !== 'intro') return null;
+      if (s.phase !== 'intro' || !authorised(s, seat)) return null;
       const rng = makeRng(s.rng);
-      const live = liveSeats(s);
-      const first = live[rng.int(live.length)]!;
       const diff = s.settings.difficulty;
-      let next: QFState = { ...s, holder: first, counter: s.counter + 1, passes: 0 };
+      let next: QFState = { ...s, prev: null, counter: s.counter + 1, passes: 0, turnStart: now };
       switch (s.mini) {
         case 'bomb': {
           const [lo, hi] = FUSE_MS[diff];
@@ -524,7 +609,7 @@ export function apply(s: QFState, seat: Seat, a: QFAction, now: number): QFState
           next = { ...next, phase: 'buzz', count: 1 };
           break;
         case 'clash':
-          next = { ...next, phase: 'clash', turnStart: now };
+          next = { ...next, phase: 'clash' };
           break;
         case 'reflex': {
           const [lo, hi] = REFLEX_WAIT_MS[diff];
@@ -539,52 +624,52 @@ export function apply(s: QFState, seat: Seat, a: QFAction, now: number): QFState
     }
 
     case 'pass': {
-      if (s.phase !== 'bomb' || !authorised(s, seat)) return null;
-      return { ...s, holder: nextLive(s, s.holder), passes: s.passes + 1 };
+      if (s.phase !== 'bomb' || a.turn !== s.counter || !authorised(s, seat)) return null;
+      return { ...nextTurn(s, now), passes: s.passes + 1 };
     }
 
     case 'said': {
-      if (s.phase !== 'buzz' || !authorised(s, seat)) return null;
-      return { ...s, holder: nextLive(s, s.holder), count: s.count + 1 };
+      if (s.phase !== 'buzz' || a.turn !== s.counter || !authorised(s, seat)) return null;
+      return { ...nextTurn(s, now), count: s.count + 1 };
     }
 
     case 'oops': {
-      if (s.phase !== 'buzz') return null;
-      return endRound(s, {
-        mini: 'buzz',
-        penalties: [penalty(s, s.holder, buzzSips(s.count), 'buzz')],
-        fuseMs: null,
-        count: s.count,
-        taps: [],
-      });
+      if (s.phase !== 'buzz' || a.turn !== s.counter || !authorised(s, seat)) return null;
+      const who = a.prev ? s.prev : s.holder;
+      if (who === null || s.gone[who]) return null;
+      const count = a.prev ? s.count - 1 : s.count;
+      return endRound(s, { mini: 'buzz', penalties: [penalty(s, who, buzzSips(count), 'buzz')], fuseMs: null, count, taps: [] });
     }
 
     case 'ok': {
-      if (s.phase !== 'clash' || !authorised(s, seat)) return null;
-      return { ...s, holder: nextLive(s, s.holder), turnStart: now, counter: s.counter + 1, passes: s.passes + 1 };
+      if (s.phase !== 'clash' || a.turn !== s.counter || !authorised(s, seat)) return null;
+      return { ...nextTurn(s, now), passes: s.passes + 1 };
     }
 
     case 'fail': {
-      if (s.phase !== 'clash') return null;
-      return endRound(s, { mini: 'clash', penalties: [penalty(s, s.holder, CLASH_SIPS, 'fail')], fuseMs: null, count: null, taps: [] });
+      if (s.phase !== 'clash' || a.turn !== s.counter || !authorised(s, seat)) return null;
+      const who = a.prev ? s.prev : s.holder;
+      if (who === null || s.gone[who]) return null;
+      return endRound(s, { mini: 'clash', penalties: [penalty(s, who, CLASH_SIPS, 'fail')], fuseMs: null, count: null, taps: [] });
     }
 
     case 'tap': {
       if (s.phase !== 'reflex' || s.mode === 'pass') return null;
       const cur = reflexSync(s, now);
       if (cur.tapped.some((t) => t.seat === seat) || cur.falseStarts.includes(seat)) return null;
-      let next: QFState;
-      if (cur.stage === 'wait') {
-        next = { ...cur, falseStarts: [...cur.falseStarts, seat] };
-      } else {
-        next = { ...cur, tapped: [...cur.tapped, { seat, ms: Math.max(0, Math.round(now - cur.goAt)) }] };
-      }
-      return reflexMaybeFinish(next, now);
+      // Their phone was still showing "wait", or claims a green the host has not given yet.
+      if (a.ms === null || cur.stage === 'wait') return reflexMaybeFinish({ ...cur, falseStarts: [...cur.falseStarts, seat] }, now);
+      const since = Math.max(REFLEX_MIN_MS, Math.round(now - cur.goAt));
+      const ms = Math.min(since, Math.max(a.ms, REFLEX_MIN_MS, since - REFLEX_LAG_MS));
+      if (ms > REFLEX_TIMEOUT_MS) return null; // the clock will call them slow
+      return reflexMaybeFinish({ ...cur, tapped: [...cur.tapped, { seat, ms }] }, now);
     }
 
     case 'loser': {
       if (a.seat < 0 || a.seat >= s.n || s.gone[a.seat]) return null;
       if (s.phase === 'rhyme') {
+        // Online the starter calls it, and everybody may own up.
+        if (!authorised(s, seat) && seat !== a.seat) return null;
         return endRound(s, { mini: 'rhyme', penalties: [penalty(s, a.seat, RHYME_SIPS, 'picked')], fuseMs: null, count: null, taps: [] });
       }
       if (s.phase === 'reflex' && s.mode === 'pass') {
@@ -595,21 +680,36 @@ export function apply(s: QFState, seat: Seat, a: QFAction, now: number): QFState
       return null;
     }
 
+    case 'water': {
+      if (s.phase !== 'result' || !losersOf(s).includes(seat) || s.water.includes(seat) === a.on) return null;
+      return { ...s, water: a.on ? [...s.water, seat] : s.water.filter((w) => w !== seat) };
+    }
+
     case 'next': {
       if (s.phase !== 'result' || !s.result) return null;
-      const water = new Set(a.water ?? []);
-      const drinks = s.drinks.slice();
-      for (const p of s.result.penalties) {
-        if (s.gone[p.seat] || water.has(p.seat)) continue;
-        drinks[p.seat] = (drinks[p.seat] ?? 0) + drinkUnits(p.drink);
-      }
-      const withDrinks = { ...s, drinks };
-      if (s.round >= s.settings.rounds) {
-        return { ...withDrinks, phase: 'over', endReason: 'rounds' };
-      }
-      return startRound(withDrinks, s.round + 1);
+      const losers = losersOf(s);
+      if (s.mode === 'online' && losers.length > 0 && !losers.includes(seat)) return null;
+      return nextRound(s, null);
     }
   }
+}
+
+/** Players who still have a drink to take in the result phase. */
+export function losersOf(p: Pick<QFPub, 'phase' | 'result' | 'gone'>): Seat[] {
+  return p.phase === 'result' && p.result ? p.result.penalties.map((x) => x.seat).filter((x) => !p.gone[x]) : [];
+}
+
+/** Count the drinks (not for `skipped`, not for water) and open the next box. */
+function nextRound(s: QFState, skipped: Seat | null): QFState {
+  const drinks = s.drinks.slice();
+  const waters = s.waters.slice();
+  for (const p of s.result?.penalties ?? []) {
+    if (s.gone[p.seat] || p.seat === skipped) continue;
+    if (s.water.includes(p.seat)) waters[p.seat]!++;
+    else drinks[p.seat]! += drinkUnits(p.drink);
+  }
+  const done = { ...s, drinks, waters, water: [] };
+  return s.round >= s.settings.rounds ? { ...done, phase: 'over', endReason: 'rounds' } : startRound(done, s.round + 1);
 }
 
 export function tick(s: QFState, now: number): QFState | null {
@@ -635,40 +735,48 @@ export function leave(s: QFState, seat: Seat, now: number): QFState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
   const gone = s.gone.slice();
   gone[seat] = true;
-  const next: QFState = { ...s, gone };
+  const next: QFState = { ...s, gone, prev: s.prev === seat ? null : s.prev, water: s.water.filter((w) => w !== seat) };
   if (s.phase === 'over') return next;
   if (liveSeats(next).length < 2) return { ...next, phase: 'over', endReason: 'left' };
 
-  if (seat === s.holder) {
-    if (s.phase === 'bomb' || s.phase === 'buzz') return { ...next, holder: nextLive(next, seat) };
-    if (s.phase === 'clash') return { ...next, holder: nextLive(next, seat), turnStart: now, counter: s.counter + 1 };
-  }
   if (s.phase === 'reflex') return reflexMaybeFinish(next, now);
-  return next;
+  return seat === s.holder && s.phase !== 'result' ? nextTurn(next, now, false) : next;
 }
 
-/** The host skips an idle holder: the turn moves on, nobody drinks for it. */
+/** The host skips an idle player: the turn moves on, nobody drinks for it. */
 export function skip(s: QFState, seat: Seat, now: number): QFState | null {
-  if (seat !== s.holder) return null;
-  if (s.phase === 'bomb' || s.phase === 'buzz') return { ...s, holder: nextLive(s, seat) };
-  if (s.phase === 'clash') return { ...s, holder: nextLive(s, seat), turnStart: now, counter: s.counter + 1 };
-  return null;
+  if (s.phase === 'result') return losersOf(s).includes(seat) ? nextRound(s, seat) : null;
+  if (seat !== s.holder || s.phase === 'over' || s.phase === 'reflex') return null;
+  return nextTurn(s, now, false);
 }
 
 export function summary(p: QFPub): ViewSummary {
-  const scores = p.drinks.slice();
   const drinks = p.drinks.slice();
-  if (p.phase === 'over') return { toAct: [], passTo: null, status: 'Game over', scores, drinks, outcome: outcome(p) };
+  const counts = { waters: p.waters.slice() };
+  if (p.phase === 'over') return { toAct: [], passTo: null, status: 'The tin is empty', drinks, counts, outcome: outcome(p) };
   const live = p.gone.map((g, i) => (g ? -1 : i)).filter((i) => i >= 0);
-  const toAct = p.phase === 'bomb' || p.phase === 'buzz' || p.phase === 'clash' ? [p.holder] : live;
-  const status = `Round ${p.round} of ${p.rounds} · ${MINI_NAMES[p.mini]}`;
-  return { toAct, passTo: null, status, scores, drinks, outcome: null };
+  const losers = losersOf(p);
+  const toAct = p.phase === 'result' ? (losers.length ? losers : live) : p.phase === 'reflex' ? live : [p.holder];
+  // The banner announces who strikes the match. After that turns go round too fast for it.
+  const quiet = p.phase !== 'intro';
+  return { toAct, passTo: null, status: `Box ${p.round} of ${p.rounds}`, drinks, counts, quiet, outcome: null };
+}
+
+/** Boxes each player got through without losing. */
+export function keptOf(p: Pick<QFPub, 'n' | 'log'>): number[] {
+  return Array.from({ length: p.n }, (_, i) => p.log.filter((b) => !b.lost.some((l) => l.seat === i)).length);
 }
 
 function outcome(p: QFPub): Outcome {
-  return thirstiest(p.drinks);
+  const total = p.log.length;
+  const kept = keptOf(p);
+  const live = kept.map((_, i) => i).filter((i) => !p.gone[i]);
+  const top = Math.max(0, ...live.map((i) => kept[i]!));
+  const seats = live.filter((i) => kept[i] === top);
+  const text =
+    total === 0 ? 'Not a single match was struck.' : top === 0 ? 'Every box got burnt.' : seats.length > 3 ? `${seats.length} players kept ${top} of ${total} boxes unburnt.` : `${seatTokens(seats)} kept ${top} of ${total} ${total === 1 ? 'box' : 'boxes'} unburnt.`;
+  return { winners: [], title: 'The tin is empty', text };
 }
-
 
 export const engine: GameEngine<QFState, QFAction, QFPub, QFPriv, QFSettings> = {
   init,

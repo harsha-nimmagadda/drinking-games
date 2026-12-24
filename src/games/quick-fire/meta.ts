@@ -1,26 +1,23 @@
 /** Name, rules and icon: the light part of the game, loaded with the home screen. */
 import type { GameMeta } from '../types';
 
-/** Home-card icon: a lit bomb with a lightning bolt. */
+/** Home-card icon: a matchbox with a bomb on the label, and a lit match. */
 const icon = `
-  <circle cx="44" cy="58" r="28" fill="#2a2144" stroke="#120d1c" stroke-width="4"/>
-  <ellipse cx="34" cy="48" rx="8" ry="5" fill="#6b5aa8" transform="rotate(-30 34 48)"/>
-  <rect x="58" y="22" width="14" height="14" rx="3" fill="#8a8a9a" stroke="#120d1c" stroke-width="4" transform="rotate(35 65 29)"/>
-  <path d="M68 28 q10-12 18-6" fill="none" stroke="#ffb627" stroke-width="4" stroke-linecap="round"/>
-  <path d="M86 12 l3 8 l8 3 l-8 3 l-3 8 l-3-8 l-8-3 l8-3z" fill="#ff5a36" stroke="#120d1c" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M50 44 l-12 18 h10 l-4 16 l16-22 h-10 l5-12z" fill="#b8ff3c" stroke="#120d1c" stroke-width="3" stroke-linejoin="round"/>`;
+  <g transform="rotate(-6 46 56)"><path d="M10 26H78V88H10Z" fill="#c9341f" stroke="#120d1c" stroke-width="4"/><path d="M17 33H71V81H17Z" fill="#f6e7c4"/><circle cx="43" cy="61" r="15" fill="#26407c"/><path d="M38 41H48V48H38Z" fill="#26407c"/><path d="M34 58Q36 51 41 50" stroke="#f6e7c4" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 80H78V88H10Z" fill="#5b2f26" stroke="#120d1c" stroke-width="3"/></g>
+  <g transform="translate(80 36) rotate(18)"><path d="M-3.500 0H3.500V56H-3.500Z" fill="#e4c58c" stroke="#120d1c" stroke-width="3"/><path d="M0 -30C16 -12 15 4 9 10C5 15 -5 15 -9 10C-16 2 -11 -10 0 -30Z" fill="#f2b632" stroke="#120d1c" stroke-width="3.500" stroke-linejoin="round"/></g>`;
 
 const meta: GameMeta = {
   id: 'quick-fire',
   name: 'Quick Fire',
-  blurb: 'Fast mini-games: pass the bomb, count and buzz, name it, react. Loser drinks.',
+  blurb: 'Five fast games in one tin. Strike the match, keep your nerve, don’t get burnt.',
   rules: [
-    'Each round is a different mini-game; the loser drinks.',
-    'Hot Potato Bomb: name things in the category and pass the phone. The hidden fuse decides who holds it when it blows (3 sips).',
-    'Buzz Count: count round the table, saying "Buzz" on multiples of the number or numbers containing it.',
-    'Category Clash: 5 seconds to name something. Repeat or freeze and you drink.',
-    'Reflex: wait for green, then tap. Last one drinks, early tappers drink more. On one phone it is a physical challenge.',
-    'Rhyme Chain: keep rhyming; the first to dry up drinks.',
+    'Every round opens a new matchbox. Strike the match to start; whoever loses the round gets burnt and drinks.',
+    'Hot Potato: say something that fits, then pass the bomb. The fuse is a secret. Whoever holds it when it blows drinks 3.',
+    'Buzz Count: count round the table, one number each. Say “Buzz” instead of multiples of the number, and of numbers with it inside.',
+    'Word Clash: five seconds to name something that fits. Freeze or repeat and drink 2.',
+    'Reflex: wait for the flame, then tap. The slowest drinks 2, a tap too early costs 3. On one phone it is a challenge for the whole table.',
+    'Rhyme Chain: keep rhyming. The first to run dry drinks 2.',
+    'Anyone who drinks can take water instead. The night is won by whoever keeps the most boxes unburnt.',
   ],
   minPlayers: 2,
   maxPlayers: 16,

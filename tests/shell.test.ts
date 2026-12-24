@@ -88,7 +88,7 @@ describe('skipping idle players', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       const r = new MatchRunner(game, players, game.settings.defaults, { manual: true, seed, now: () => 1_000_000 });
-      expect(r.submit(0, { t: 'go' })).toBe(true);
+      expect(r.submit(r.summary().toAct[0]!, { t: 'go' })).toBe(true);
       const { toAct, drinks } = r.summary();
       const phase = (r.state as { phase: string }).phase;
       if (['bomb', 'buzz', 'clash'].includes(phase)) {
