@@ -56,7 +56,10 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
   - Quick Fire: done (2026-12-25). A tin of matchboxes, one label per mini-game, swipe the match to start. Phones report their own
     reflex time and the host caps it to what is believable; turn actions name their turn, so late taps never hit the next player; only the
     player whose turn it is (or the next one, for a repeat) can call a mistake. Results: burnt boxes and a row of matches each.
-  - Power Hour: in progress (2026-12-24).
+  - Power Hour: done (2026-12-25). Turntable: the countdown on the label, the arm steps once a second, the hour as a waveform. One sip a round at
+    every pace, water every tenth round; twist amounts still follow the pace. A round is settled when it closes, so wrong taps can be undone.
+    Online you tap only yourself, the host anybody. Rounds that pass while the host phone sleeps count as missed, not as sips. The clock is
+    sent again every 10 s. Not tried: real phones, sounds by ear.
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
 - Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
   Sip Dice, Quick Fire, Power Hour.

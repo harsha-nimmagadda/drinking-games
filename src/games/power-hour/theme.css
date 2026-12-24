@@ -1,0 +1,227 @@
+/* Power Hour: a turntable in a bright daytime studio. Pale studio walls, black vinyl, one signal orange.
+   Orange is only ever a fill (or on vinyl): on the pale wall it is too light for text.
+   Everything is scoped to this game. Nothing loops: the deck steps once a second and is still in between. */
+html[data-game="power-hour"] {
+  color-scheme: light;
+  --bg: #dfe5e6;
+  --bg-2: #dfe5e6;
+  --panel: #f3f6f6;
+  --panel-2: #ffffff;
+  --panel-solid: #f3f6f6;
+  --input-bg: #ffffff;
+  --border: #8d9a9f;
+  --border-soft: #b7c3c6;
+  --text: #11181d;
+  --dim: #46545b;
+  --accent: #ff5b2e;
+  --accent-ink: #11181d;
+  --lime: #11181d;
+  --pink: #ff5b2e;
+  --cyan: #11181d;
+  --good: #11181d;
+  --danger: #a32a08;
+  --warn: #11181d;
+  --radius: 8px;
+  --shadow: none;
+  --vinyl: #11181d;
+  --groove: #2b363d;
+  --metal: #8d9a9f;
+  --font: 'DM Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+  background-color: #dfe5e6;
+}
+html[data-game="power-hour"] body { background: linear-gradient(#e9eeee, #dfe5e6 45%, #cfd8da) fixed; font-weight: 400; }
+
+/* ---- shell ---- */
+html[data-game="power-hour"] :is(.mbar-title h2, .modal-title, .game-name, .room-code, .curtain-big, .turn-banner) { font-weight: 800; letter-spacing: -.02em; text-shadow: none; }
+html[data-game="power-hour"] .mbar-title h2 { font-size: 1rem; line-height: 1.25; }
+html[data-game="power-hour"] .mbar-status { color: var(--dim); font-weight: 500; font-size: .95rem; }
+html[data-game="power-hour"] .mbar-status.my-turn { animation: none; }
+html[data-game="power-hour"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border: 1.5px solid var(--metal); border-radius: 50%; background: #f3f6f6; color: var(--vinyl); }
+html[data-game="power-hour"] .icon-btn:hover { background: #fff; border-color: var(--vinyl); }
+html[data-game="power-hour"] .badge-count { color: var(--vinyl); }
+html[data-game="power-hour"] .btn { min-height: 44px; border: 1.5px solid var(--vinyl); border-radius: 8px; background: #f3f6f6; color: var(--vinyl); font-weight: 500; box-shadow: none; }
+html[data-game="power-hour"] .btn:hover:not(:disabled) { background: #fff; border-color: var(--vinyl); filter: none; }
+html[data-game="power-hour"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="power-hour"] .btn.big { min-height: 58px; font-family: var(--font-display); font-weight: 800; font-size: 1rem; line-height: 1.2; border-radius: 8px; }
+html[data-game="power-hour"] .btn.primary { background: var(--accent); border-color: var(--vinyl); }
+html[data-game="power-hour"] .btn.primary:hover:not(:disabled) { background: #ff7550; }
+html[data-game="power-hour"] .btn.danger { background: var(--vinyl); color: #fff; border-color: var(--vinyl); }
+html[data-game="power-hour"] .btn.danger:hover:not(:disabled) { background: var(--groove); }
+html[data-game="power-hour"] .btn.active { background: var(--accent); color: var(--vinyl); }
+html[data-game="power-hour"] .btn.link { background: none; border: 0; color: var(--vinyl); }
+html[data-game="power-hour"] .big-sub { font-family: var(--font); font-weight: 500; font-size: .9rem; opacity: 1; }
+html[data-game="power-hour"] .chip { border: 1.5px solid var(--border-soft); border-radius: 6px; background: #f3f6f6; color: var(--vinyl); }
+html[data-game="power-hour"] .chip.active { border-color: var(--border-soft); transform: none; }
+html[data-game="power-hour"] .chip.me { border-color: var(--vinyl); }
+html[data-game="power-hour"] .chip-name { font-weight: 500; }
+html[data-game="power-hour"] .chip.gone { opacity: 1; background: none; border-style: dashed; color: var(--dim); }
+html[data-game="power-hour"] .avatar { border-radius: 50%; box-shadow: 0 0 0 1.5px var(--vinyl); }
+html[data-game="power-hour"] .backdrop { background: rgba(17, 24, 29, .72); }
+html[data-game="power-hour"] .modal { border: 0; border-radius: 10px; background: #e9eeee; color: var(--vinyl); box-shadow: 0 18px 50px rgba(17, 24, 29, .4); }
+html[data-game="power-hour"] .modal-title { color: var(--vinyl); font-size: 1.15rem; line-height: 1.3; overflow-wrap: anywhere; }
+html[data-game="power-hour"] .modal.results { width: min(600px, 100%); }
+html[data-game="power-hour"] .modal-foot { border-top: 1.5px solid var(--border-soft); }
+html[data-game="power-hour"] .result-text { font-weight: 500; }
+html[data-game="power-hour"] .toast { border: 0; border-left: 6px solid var(--accent); border-radius: 6px; background: var(--vinyl); color: #fff; }
+html[data-game="power-hour"] .idle-bar { background: #f3f6f6; }
+html[data-game="power-hour"] :is(.panel, .slot, .chat) { border: 1.5px solid var(--border-soft); border-radius: 10px; background: #f3f6f6; }
+html[data-game="power-hour"] .slot-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+html[data-game="power-hour"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border: 1.5px solid var(--metal); border-radius: 8px; background: #fff; color: var(--vinyl); font-weight: 500; }
+html[data-game="power-hour"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input):focus { border-color: var(--vinyl); box-shadow: 0 0 0 3px rgba(255, 91, 46, .5); }
+html[data-game="power-hour"] ::placeholder { color: #5f6d74; }
+html[data-game="power-hour"] .seg { border: 1.5px solid var(--metal); border-radius: 8px; background: #fff; color: var(--vinyl); font-weight: 500; }
+html[data-game="power-hour"] .seg.on { background: var(--vinyl); border-color: var(--vinyl); color: #fff; box-shadow: none; }
+html[data-game="power-hour"] .seg:disabled { opacity: .85; }
+html[data-game="power-hour"] .seg.on .seg-sub { color: #fff; opacity: 1; }
+html[data-game="power-hour"] :is(.field-label, .sub) { letter-spacing: 0; text-transform: none; font-size: .95rem; font-weight: 500; color: var(--vinyl); }
+html[data-game="power-hour"] h3.sub { font-family: var(--font-display); font-weight: 800; font-size: .95rem; }
+html[data-game="power-hour"] .rules li { line-height: 1.45; }
+html[data-game="power-hour"] .rules li::marker { color: var(--vinyl); }
+
+html[data-game="power-hour"] .room-code { color: var(--vinyl); }
+html[data-game="power-hour"] .lobby-night-sum { border: 1.5px solid var(--border-soft); border-radius: 8px; background: #fff; color: var(--vinyl); font-weight: 500; }
+
+/* ---- game page ---- */
+html[data-game="power-hour"] .gamepage-top { display: contents; }
+html[data-game="power-hour"] .gamepage-body > .menu { order: 1; }
+html[data-game="power-hour"] .gamepage-top > div:last-child { order: 2; }
+html[data-game="power-hour"] .gamepage-body > .panel { order: 3; }
+html[data-game="power-hour"] .ph-hero { display: block; flex: none; width: 100%; max-width: 540px; margin: 0 auto; }
+html[data-game="power-hour"] .ph-hero svg { display: block; width: 100%; height: auto; }
+html[data-game="power-hour"] .ph-w { font-family: var(--font-display); font-weight: 800; letter-spacing: -.03em; }
+html[data-game="power-hour"] .ph-m { font-family: var(--font); font-weight: 500; }
+
+/* ---- play screen ---- */
+html[data-game="power-hour"] .ph {
+  position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; container-type: size;
+  display: grid; grid-template: "deck" minmax(0, 1fr) "plate" auto "sleeve" auto "wave" auto "foot" auto / minmax(0, 1fr); gap: 8px;
+  padding: 4px 12px calc(10px + env(safe-area-inset-bottom));
+}
+html[data-game="power-hour"] .ph p { margin: 0; }
+html[data-game="power-hour"] .ph-deck { grid-area: deck; min-height: 0; position: relative; }
+html[data-game="power-hour"] .ph-table { position: absolute; inset: 0; }
+html[data-game="power-hour"] .ph-table svg { display: block; width: 100%; height: 100%; }
+html[data-game="power-hour"] .ph-num { font-family: var(--font-display); font-weight: 800; font-size: 57px; letter-spacing: -.05em; fill: var(--vinyl); }
+html[data-game="power-hour"] .ph-unit { font-family: var(--font); font-weight: 500; font-size: 10.500px; fill: var(--vinyl); }
+html[data-game="power-hour"] .ph-arm { transition: transform .22s cubic-bezier(.3, 1.4, .6, 1); }
+html[data-game="power-hour"] .last5 .ph-num { font-size: 72px; }
+html[data-game="power-hour"] .last5 .ph-unit { visibility: hidden; }
+html[data-game="power-hour"] .paused .ph-ring { stroke: var(--metal); }
+html[data-game="power-hour"] .paused .ph-num { opacity: .55; }
+html[data-game="power-hour"] .ph-plate { grid-area: plate; display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: center; }
+html[data-game="power-hour"] .ph-plate b { font-family: var(--font-display); font-weight: 800; font-size: 1.45rem; line-height: 1.15; letter-spacing: -.03em; }
+html[data-game="power-hour"] .ph-plate span { font-weight: 500; color: var(--dim); line-height: 1.3; }
+
+html[data-game="power-hour"] .ph-wave { grid-area: wave; display: flex; align-items: center; gap: 10px; margin: 0 -12px; padding: 7px 12px; background: var(--vinyl); color: #dfe5e6; }
+html[data-game="power-hour"] .ph-bars { flex: 1; min-width: 0; height: 40px; }
+html[data-game="power-hour"] .ph-bars svg { display: block; width: 100%; height: 100%; }
+html[data-game="power-hour"] .ph-wave b { flex: none; font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; letter-spacing: -.03em; }
+html[data-game="power-hour"] .ph-wave small { font-family: var(--font); font-weight: 500; font-size: .95rem; letter-spacing: 0; }
+
+html[data-game="power-hour"] .ph-foot { grid-area: foot; display: flex; gap: 8px; width: 100%; max-width: 560px; margin: 0 auto; }
+html[data-game="power-hour"] .ph-foot .btn { position: relative; flex: 1 1 0; min-width: 0; min-height: 54px; padding: 4px 8px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 0 8px; line-height: 1.15; font-size: 1.05rem; }
+html[data-game="power-hour"] .ph-foot .ph-water { flex-grow: 1.35; }
+html[data-game="power-hour"] .ph-foot .ph-end { flex: 0 0 auto; padding: 4px 16px; }
+html[data-game="power-hour"] .ph-foot small { flex-basis: 100%; text-align: center; font-size: .85rem; }
+html[data-game="power-hour"] .ph-water.on { background: var(--vinyl); color: #fff; }
+html[data-game="power-hour"] .ph-water.on:hover:not(:disabled) { background: var(--groove); }
+html[data-game="power-hour"] .ph-drop { flex: none; width: 15px; height: 18px; }
+html[data-game="power-hour"] .ph-drop svg { display: block; width: 100%; height: 100%; }
+
+/* the twist: a record sleeve on the desk. The deck makes room and the clock stays in sight */
+html[data-game="power-hour"] .ph.twisted { grid-template: "deck plate" minmax(clamp(114px, 30dvh - 78px, 190px), 1fr) "sleeve sleeve" minmax(0, auto) "wave wave" auto "foot foot" auto / minmax(0, 1.1fr) minmax(0, 1fr); }
+html[data-game="power-hour"] .twisted .ph-plate { align-self: center; text-align: left; }
+html[data-game="power-hour"] .ph-sleeve {
+  grid-area: sleeve; min-height: 0; width: 100%; max-width: 620px; margin: 0 auto; padding: 10px 12px 12px 22px; display: flex; flex-direction: column; gap: 8px;
+  position: relative; background: #fff; border: 1.5px solid var(--vinyl); border-radius: 3px;
+}
+html[data-game="power-hour"] .ph-sleeve::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: var(--accent); border-right: 1.5px solid var(--vinyl); }
+html[data-game="power-hour"] .ph-sleeve header { flex: none; display: flex; align-items: center; gap: 12px; }
+html[data-game="power-hour"] .ph-sleeve h3 { font-weight: 800; font-size: 1.15rem; letter-spacing: -.03em; }
+html[data-game="power-hour"] .ph-lvl { flex: 1; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: .95rem; }
+html[data-game="power-hour"] .ph-meter { width: 26px; height: 16px; }
+html[data-game="power-hour"] .ph-meter svg { display: block; width: 100%; height: 100%; overflow: visible; }
+html[data-game="power-hour"] .ph-skip { padding: 4px 16px; }
+html[data-game="power-hour"] .ph-text { flex: 0 0 auto; font-size: 1.15rem; line-height: 1.35; overflow-wrap: anywhere; }
+html[data-game="power-hour"] .ph-text.long { font-size: 1.02rem; }
+html[data-game="power-hour"] .ph-ask { flex: none; font-weight: 500; line-height: 1.3; }
+html[data-game="power-hour"] .ph-ask.all { align-self: flex-start; padding: 5px 10px; background: var(--accent); font-size: 1.1rem; }
+html[data-game="power-hour"] .ph-hit { font-weight: 500; overflow-wrap: anywhere; }
+html[data-game="power-hour"] .ph-me { flex: none; min-height: 54px; font-size: 1.1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+html[data-game="power-hour"] .ph-me.on { background: var(--vinyl); color: #fff; }
+html[data-game="power-hour"] .ph-people { flex: 0 1 auto; min-height: 50px; display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
+html[data-game="power-hour"] .ph-person { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 3px 8px 3px 6px; border: 1.5px solid var(--metal); border-radius: 6px; background: #f3f6f6; color: var(--vinyl); font-weight: 500; line-height: 1.1; text-align: left; }
+html[data-game="power-hour"] .ph-person > span:not(.avatar):not(.ph-drop) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-game="power-hour"] .ph-person > span.long { font-size: .74rem; letter-spacing: -.04em; }
+html[data-game="power-hour"] .ph-person i { flex: none; font-style: normal; }
+html[data-game="power-hour"] .ph-person small { display: block; font-size: .74rem; letter-spacing: -.02em; }
+html[data-game="power-hour"] .ph-person.on { background: var(--vinyl); border-color: var(--vinyl); color: #fff; }
+html[data-game="power-hour"] .ph-sheet-note { margin: 0 0 10px; }
+html[data-game="power-hour"] .modal .ph-people { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+/* one word, across the whole screen */
+html[data-game="power-hour"] .ph-call { position: absolute; z-index: 5; left: 0; right: 0; top: 50%; height: min(46cqh, 60cqw); margin-top: calc(min(46cqh, 60cqw) * -.62); display: flex; align-items: center; justify-content: center; background: var(--accent); border-block: 4px solid var(--vinyl); color: var(--vinyl); pointer-events: none; }
+html[data-game="power-hour"] .ph-call b { font-family: var(--font-display); font-weight: 800; font-size: min(36cqw, 38cqh); line-height: 1; letter-spacing: -.05em; }
+html[data-game="power-hour"] .ph-call.water { background: #fff; }
+html[data-game="power-hour"] .ph-call.water b { font-size: min(19cqw, 38cqh); }
+
+/* ---- the finished record ---- */
+html[data-game="power-hour"] .ph.over { display: block; padding: 0; }
+html[data-game="power-hour"] .ph.over > :not(.ph-closed) { display: none; }
+html[data-game="power-hour"] .ph-closed { height: 100%; overflow-y: auto; padding: 10px 12px 20px; }
+html[data-game="power-hour"] .ph-results { width: 100%; max-width: 580px; margin: 0 auto; }
+html[data-game="power-hour"] .ph-cover-art { display: block; max-width: 360px; margin: 0 auto; }
+html[data-game="power-hour"] .ph-cover-art svg { display: block; width: 100%; height: auto; }
+html[data-game="power-hour"] .ph-lp-wave { margin: 12px 0; padding: 7px 10px; background: var(--vinyl); }
+html[data-game="power-hour"] .ph-lp { background: #fff; border: 1.5px solid var(--vinyl); border-radius: 3px; padding: 10px 14px; margin-bottom: 10px; }
+html[data-game="power-hour"] .ph-lp h3 { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1rem; letter-spacing: -.02em; }
+html[data-game="power-hour"] .ph-lp h3 span { padding: 3px 9px; background: var(--accent); font-size: .85rem; }
+html[data-game="power-hour"] .ph-lp ol { list-style: none; margin: 6px 0 0; padding: 0; }
+html[data-game="power-hour"] .ph-lp li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); line-height: 1.3; }
+html[data-game="power-hour"] .ph-lp li:last-child { border-bottom: 0; }
+html[data-game="power-hour"] .ph-lp li > i { font-style: normal; color: var(--dim); }
+html[data-game="power-hour"] .ph-lp li > span:not(.avatar) { flex: 1; }
+html[data-game="power-hour"] .ph-lp li > b { font-family: var(--font-display); font-weight: 800; }
+html[data-game="power-hour"] .ph-band div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+html[data-game="power-hour"] .ph-band b { font-weight: 500; font-size: 1.08rem; }
+html[data-game="power-hour"] .ph-band small { font-size: .88rem; color: var(--dim); }
+
+/* Short phones: names matter more than the waveform while a twist is on. */
+@media (orientation: portrait) and (max-height: 700px) {
+  html[data-game="power-hour"] .twisted .ph-wave { display: none; }
+}
+
+/* ---- desktop: deck left, everything else right ---- */
+@media (min-width: 900px) and (min-height: 521px) {
+  html[data-game="power-hour"] .ph:not(.over), html[data-game="power-hour"] .ph.twisted { grid-template: ". ." minmax(0, 1fr) "deck plate" auto "deck sleeve" minmax(0, auto) "deck foot" auto ". ." minmax(0, 1fr) "wave wave" auto / minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 32px; padding: 8px 32px 0; }
+  html[data-game="power-hour"] .ph-deck { grid-area: 1 / 1 / 6 / 2; }
+  html[data-game="power-hour"] .ph-plate, html[data-game="power-hour"] .twisted .ph-plate { align-self: end; text-align: left; }
+  html[data-game="power-hour"] .ph-plate b { font-size: 2rem; }
+  html[data-game="power-hour"] .ph-sleeve, html[data-game="power-hour"] .ph-foot { margin: 0; }
+  html[data-game="power-hour"] .ph-wave { margin: 0 -32px; padding: 14px 32px; }
+  html[data-game="power-hour"] .ph-bars { height: 64px; }
+  html[data-game="power-hour"] .ph-wave b { font-size: 2rem; }
+}
+
+/* ---- landscape phones: the same, tighter ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="power-hour"] .gamepage-body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: 10px 14px; align-content: start; align-items: center; max-width: 760px; }
+  html[data-game="power-hour"] .gamepage-body > * { min-width: 0; }
+  html[data-game="power-hour"] :is(.gamepage-top > div:last-child, .gamepage-body > .panel) { grid-column: 1 / -1; }
+  html[data-game="power-hour"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="power-hour"] .ph:not(.over), html[data-game="power-hour"] .ph.twisted { grid-template: "deck plate" minmax(0, 1fr) "deck sleeve" auto "deck wave" auto "deck foot" auto / minmax(0, 1fr) minmax(0, 1.15fr); gap: 6px 14px; padding: 2px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  html[data-game="power-hour"] .ph.twisted { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  html[data-game="power-hour"] .ph-plate { align-self: center; text-align: left; }
+  html[data-game="power-hour"] .ph-plate b { font-size: 1.75rem; }
+  html[data-game="power-hour"] .twisted .ph-plate b { font-size: 1.05rem; }
+  html[data-game="power-hour"] .twisted .ph-plate span { display: none; }
+  html[data-game="power-hour"] .ph-sleeve { max-height: none; align-self: stretch; padding: 6px 10px 8px 20px; gap: 5px; overflow-y: auto; }
+  html[data-game="power-hour"] .ph-text, html[data-game="power-hour"] .ph-text.long { font-size: .95rem; line-height: 1.3; }
+  html[data-game="power-hour"] .ph-people { overflow: visible; min-height: auto; flex-shrink: 0; }
+  html[data-game="power-hour"] .ph-wave { margin: 0; padding: 4px 10px; border-radius: 6px; }
+  html[data-game="power-hour"] .ph-bars { height: 44px; }
+  html[data-game="power-hour"] .twisted .ph-wave { display: none; }
+  html[data-game="power-hour"] .ph-foot .btn { min-height: 46px; font-size: .95rem; }
+  html[data-game="power-hour"] .modal.results :is(.modal-head, .modal-foot) { padding-top: 6px; padding-bottom: 6px; }
+}

@@ -1,27 +1,28 @@
 /** Name, rules and icon: the light part of the game, loaded with the home screen. */
 import type { GameMeta } from '../types';
 
-/** Home-card icon: a stopwatch with a beer-foam top and a drop of gold. */
+/** Home-card icon: a record with the minute running round its edge, and the arm on the last groove. */
 const icon = `
-  <rect x="42" y="8" width="16" height="9" rx="3" fill="#8a7fa8" stroke="#120d1c" stroke-width="4"/>
-  <circle cx="50" cy="56" r="34" fill="#fff8e7" stroke="#120d1c" stroke-width="4.5"/>
-  <circle cx="50" cy="56" r="26" fill="#ffb627" stroke="#120d1c" stroke-width="3"/>
-  <path d="M50 56 L50 36" stroke="#120d1c" stroke-width="5" stroke-linecap="round"/>
-  <path d="M50 56 L64 64" stroke="#ff2e93" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="50" cy="56" r="4.5" fill="#120d1c"/>
-  <path d="M76 20 l5-5 m-4 9 l6-1" stroke="#120d1c" stroke-width="4" stroke-linecap="round"/>
-  <path d="M30 22 c-3-6 4-10 9-6 c4-6 12-3 11 3 c-5 1-12 3-20 3z" fill="#fff8e7" stroke="#120d1c" stroke-width="3" stroke-linejoin="round"/>`;
+  <circle cx="46" cy="54" r="40" fill="#11181d" stroke="#120d1c" stroke-width="4"/>
+  <circle cx="46" cy="54" r="35" fill="none" stroke="#dfe5e6" stroke-width="4.5"/>
+  <path d="M46 19A35 35 0 1 1 13 66" fill="none" stroke="#ff5b2e" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="46" cy="54" r="21" fill="#ff5b2e"/>
+  <path d="M46 42V54L55 60" fill="none" stroke="#120d1c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M86 15L84 52L72 72" fill="none" stroke="#120d1c" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M86 15L84 52L72 72" fill="none" stroke="#dfe5e6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="86" cy="14" r="9" fill="#8d9a9f" stroke="#120d1c" stroke-width="4"/>`;
 
 const meta: GameMeta = {
   id: 'power-hour',
   name: 'Power Hour',
-  blurb: 'A big timer, a sip every minute, and twist cards that shake up the table.',
+  blurb: 'One sip a minute, one record long. Twists drop in along the way.',
   rules: [
-    'Everyone takes a sip when the chime goes, once per round: 60 rounds of 60 seconds is the classic hour.',
-    'Every few rounds a twist card appears. Tap the players it hits, or everyone takes it automatically.',
-    'Feeling it? Tap "I\'m on water" next to your name and your sips stop counting.',
-    'Anyone can pause (bathroom break!). The host can skip a twist or end the game.',
-    'Put your own playlist on and change the song every round for the classic feel.',
+    'Everyone takes one sip when the record scratches: once a round, 60 rounds of 60 seconds for the classic hour.',
+    'Every tenth round is water for everyone. Those are the split bars in the waveform.',
+    'About every fifth round a twist slides in. Tap who it hits; tap again if you got it wrong. It is settled at the next chime.',
+    'Rather have water? Press Water and your sips become water until you switch back.',
+    'Anyone can pause. The host can skip a twist or end the game.',
+    'Put your own playlist on and change the song every round.',
   ],
   minPlayers: 2,
   maxPlayers: 16,

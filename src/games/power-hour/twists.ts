@@ -4,8 +4,8 @@ import type { Level, Tag } from '../../drink/night';
 
 /**
  * Twist cards, shown on roughly every fifth round.
- *  - 'all'  : everyone (not on water) takes the card's drink automatically when the card appears.
- *  - 'pick' : tap the people it hits (seatPicker); each tapped player takes the card's drink.
+ *  - 'all'  : everyone (not on water) takes the card's drink.
+ *  - 'pick' : tap the people it hits; each tapped player takes the card's drink. Taps can be undone until the chime.
  *  - 'free' : a rule or a challenge, no drinks counted.
  * `{a}` / `{b}` are two random players picked when the card appears, `{left}` / `{right}` are {a}'s neighbours.
  */
@@ -50,7 +50,7 @@ export const TWISTS_1: Twist[] = [
   pk('w1-21', 1, '{a} names a category. Go round the table, first to stall or repeat takes {drink}.', sip(2)),
   fr('w1-22', 1, 'Everyone drinks with their other hand until the next chime. Spills are free entertainment.'),
   pk('w1-23', 1, 'Anyone with a pet takes {drink}. Show a picture of your best one first.', sip(1), { tags: ['phone'] }),
-  pk('w1-24', 1, '{a} gives {b} a nickname for the rest of the hour. Anyone who forgets to use it takes {drink}.', sip(1), { min: 2 }),
+  pk('w1-24', 1, '{a} gives {b} a nickname. Until the next chime, anyone who forgets to use it takes {drink}.', sip(1), { min: 2 }),
   pk('w1-25', 1, 'Staring contest between {a} and {b}. The loser (tap them) takes {drink}.', sip(2), { min: 2 }),
   fr('w1-26', 1, 'Switch drinks with the person on your right for the next sip. Trust is a beautiful thing.', { tags: ['gross'] }),
   all('w1-27', 1, 'Everyone names their current favourite song, then takes {drink}. Judging is mandatory.', sip(1)),
@@ -89,7 +89,7 @@ export const TWISTS_2: Twist[] = [
   pk('w2-08', 2, 'Anyone who has ever sent a text to the wrong person takes {drink}.', sip(2), { tags: ['phone'] }),
   pk('w2-09', 2, 'Anyone who has cried at an advert takes {drink}. Be honest, it was the dog one.', sip(2)),
   pk('w2-10', 2, 'Anyone who has been fired, dumped or ghosted takes {drink}. Hold your head high.', sip(2)),
-  fr('w2-11', 2, 'Rule of the round: no pointing, ever. Use your elbow or your nose. Anyone who breaks it takes {drink}.'),
+  pk('w2-11', 2, 'Rule of the round: no pointing, ever. Use your elbow or your nose. Anyone who breaks it takes {drink}.', sip(2)),
   pk('w2-12', 2, 'Anyone who has pretended to know a song they did not takes {drink}.', sip(2)),
   pk('w2-13', 2, 'Open your photo gallery and show the 20th picture. {a} and {b} decide who has the weirdest one, who takes {drink}.', sip(2), { tags: ['phone'] }),
   fr('w2-14', 2, 'Act out your most recent argument in total silence. The group guesses what it was about.', { tags: ['physical'] }),
@@ -102,7 +102,7 @@ export const TWISTS_2: Twist[] = [
   fr('w2-21', 2, 'Everyone switches phones with the person on their left for 30 seconds, no snooping. Hold it like a baby.', { tags: ['phone'] }),
   pk('w2-22', 2, 'Anyone whose drink is nearly empty takes {drink} to celebrate being honest.', sip(1)),
   pk('w2-23', 2, 'Anyone who has been in a fight over a parking spot or a queue takes {drink}.', sip(2)),
-  fr('w2-24', 2, 'Everyone whispers until the next chime. The loudest person takes {drink} when it chimes.'),
+  pk('w2-24', 2, 'Everyone whispers until the next chime. Anyone who raises their voice takes {drink}.', sip(2)),
   pk('w2-25', 2, 'Anyone who has re-gifted a present takes {drink}. Bonus if it was returned to the original giver.', sip(2)),
   all('w2-26', 2, 'Sudden group chant: everyone yells the name of the person on their left, then takes {drink}.', sip(2)),
   pk('w2-27', 2, 'Anyone who has blamed a fart on someone else takes {drink}. Pets do not count as someone else.', sip(2), { tags: ['gross'] }),
@@ -144,7 +144,7 @@ export const TWISTS_3: Twist[] = [
   pk('w3-11', 3, 'Sip race: {a} and {b} race to finish one big sip each. The slower one (tap them) takes {drink}.', sip(3), { min: 2 }),
   fr('w3-12', 3, 'Everyone talks like a nature documentary narrator until the next chime. {a} judges the worst one.'),
   pk('w3-13', 3, 'Anyone who has ever cried in a bar bathroom takes {drink}. Group hug is not required.', sip(3)),
-  pk('w3-14', 3, 'Speed-naming: the table names ten countries going round. The person who stalls takes {drink} twice.', sip(3)),
+  pk('w3-14', 3, 'Speed-naming: the table names ten countries going round. The person who stalls takes {drink}.', sip(3)),
   fr('w3-15', 3, '{a} and {b} swap drinks and clothes items (a hat, a scarf or a shoe) until the next chime.', { min: 2, tags: ['physical'] }),
   all('w3-16', 3, 'Everyone takes {drink} and then says the most embarrassing thing they did this month, in one sentence.', sip(3)),
   pk('w3-17', 3, 'Bad dancing contest. Everyone has ten seconds. The group votes, the worst takes {drink}.', sip(3), { tags: ['physical'] }),
@@ -157,7 +157,7 @@ export const TWISTS_3: Twist[] = [
   all('w3-24', 3, 'A shot-sized toast! Everyone raises a glass to {b}, then takes {drink}.', shot),
   pk('w3-25', 3, 'Anyone who has fallen over in public tonight or this week takes {drink}. Demo encouraged.', sip(3), { tags: ['physical'] }),
   pk('w3-26', 3, 'Tongue twister time: {a} chooses one. {b} says it three times fast. Mess up and take {drink}.', sip(3), { min: 2 }),
-  fr('w3-27', 3, 'Compliment battle between {a} and {b}: the first to run out of compliments takes {drink} (tap them).', { min: 2 }),
+  pk('w3-27', 3, 'Compliment battle between {a} and {b}: the first to run out of compliments takes {drink} (tap them).', sip(3), { min: 2 }),
   pk('w3-28', 3, 'Anyone who has stayed up for a whole night because of a party takes {drink}. Tell your best story.', sip(3)),
   pk('w3-29', 3, 'Anyone who has ever got lost in their own town takes {drink}.', sip(3)),
   // Expansion (+16 -> 45)
@@ -197,7 +197,7 @@ export const TWISTS_4: Twist[] = [
   pk('w4-12', 4, '{a} gives {b} a shoulder massage for one full sip. Either of them can skip it and take {drink} instead.', sip(2), { tags: ['touching'], min: 2 }),
   pk('w4-13', 4, 'Anyone who has ever sent or received a spicy photo takes {drink}. No photos on the table, thank you.', sip(3), { tags: ['sexual', 'phone'] }),
   pk('w4-14', 4, 'Anyone who has kissed in a taxi, a club toilet or a car takes {drink}.', sip(3), { tags: ['kissing', 'sexual'] }),
-  fr('w4-15', 4, '{a} whispers a pick-up line to {b}. If {b} laughs, {b} takes {drink} and returns serve.', { tags: ['sexual'], min: 2 }),
+  pk('w4-15', 4, '{a} whispers a pick-up line to {b}. If {b} laughs, {b} takes {drink} and returns serve.', sip(3), { tags: ['sexual'], min: 2 }),
   pk('w4-16', 4, 'Anyone who has used a pick-up line that actually worked takes {drink}. Recite it.', sip(3), { tags: ['sexual'] }),
   pk('w4-17', 4, 'Strip poker rules, but only for hats, socks and jewellery. Last to remove an item takes {drink}.', sip(3), { tags: ['stripping'] }),
   pk('w4-18', 4, 'Everyone votes on who is the best kisser at the table. The winner takes {drink} and a bow.', sip(3), { tags: ['kissing', 'sexual'] }),
@@ -211,7 +211,7 @@ export const TWISTS_4: Twist[] = [
   pk('w4-26', 4, '{a} and {b} share a dramatic, slow-motion movie kiss on the cheek or hand. Consent only: either can swap it for {drink}.', sip(2), { tags: ['kissing', 'physical'], min: 2 }),
   pk('w4-27', 4, 'Anyone who has ever been told they are a bad kisser takes {drink}. The brave can explain.', sip(3), { tags: ['kissing', 'sexual'] }),
   pk('w4-28', 4, 'Anyone who still has an ex in their phone takes {drink}. Show the contact name.', sip(3), { tags: ['phone', 'sexual'] }),
-  fr('w4-29', 4, 'Everyone describes their love language in a sentence. {a} picks the one they would try tonight. That person takes {drink}.', { tags: ['sexual'] }),
+  pk('w4-29', 4, 'Everyone describes their love language in a sentence. {a} picks the one they would try tonight. That person takes {drink}.', sip(3), { tags: ['sexual'] }),
   // Expansion (+16 -> 45)
   fr('w4-30', 4, '{a} and {b} hold hands across the table until the next chime, only if both are keen.', { tags: ['touching', 'sexual'], min: 2 }),
   fr('w4-31', 4, 'Everyone shares the boldest text opener they’ve ever received. {a} crowns the smoothest one.', { tags: ['phone', 'sexual'] }),

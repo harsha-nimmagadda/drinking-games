@@ -4,18 +4,20 @@ import { DEFAULT_RULES, parseRules, type Level, type NightRules } from '../../dr
 import { makeRng } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
 import { bool, isInt, isIntArray, isObj, pick } from '../util';
-import { TWIST_BY_ID, TWISTS, type TwistKind } from './twists';
+import { TWIST_BY_ID, TWISTS, type Twist, type TwistKind } from './twists';
 
 /*
  * POWER HOUR: engine rules
- *  - Round r starts at (r - 1) * interval of RUNNING time (pauses do not count). Everybody drinks at the start of
- *    every round (round 1 starts at once), so a 60 x 60 s hour has 60 sips; the match ends one interval after the
- *    last round started.
- *  - `tick(now)` advances the rounds (catching up if the host tab slept); views carry `{ limitMs, counter }` for the
- *    circular countdown: limitMs = time left in the round when `counter` last changed (round change, pause, resume).
- *  - Who may do what: PAUSE / RESUME / WATER: any live player (online: any phone; someone always needs a break).
- *    A player only toggles their OWN water mode (on the shared phone the UI acts as that seat).
- *    PICK (tap who a twist hits): any live player.  SKIP TWIST and END: the host = the lowest live seat.
+ *  - Round r starts at (r - 1) * interval of RUNNING time (pauses do not count) and round 1 starts at once. At the
+ *    start of a round everybody takes ONE sip, whatever the pace. Every tenth round is a water round for everyone.
+ *  - A round is settled when it closes (next chime, the end, somebody leaving), so a wrong tap can still be undone
+ *    and the night tally, which only counts upwards, never sees it.
+ *  - `tick(now)` follows the clock. If the phone slept through some rounds, the clock catches up but nobody heard those
+ *    chimes: they go down as missed, not as sips.
+ *  - Views carry `{ limitMs, counter }`: limitMs = time left in the round when `counter` last changed. That happens on
+ *    every chime, pause and resume, and every ten seconds so a guest phone that was asleep finds its place again.
+ *  - Who may do what: PAUSE / RESUME: any live player (someone always needs a break).  WATER: only for yourself.
+ *    PICK (who a twist hits): yourself, or the host for anybody.  SKIP TWIST and END: the host = the lowest live seat.
  */
 
 // ---- settings ---------------------------------------------------------------------------------
@@ -46,14 +48,20 @@ export function parseSettings(x: unknown): PHSettings {
   };
 }
 
+/** Every tenth round is water for everyone. */
+export const WATER_EVERY = 10;
+export const isWaterRound = (round: number): boolean => round % WATER_EVERY === 0;
+/** Changing your mind this soon after the chime still changes what you take this round. */
+export const SWITCH_MS = 20_000;
+/** How often the clock is sent again, and how close to the chime it is left alone. */
+const SYNC_MS = 10_000;
+const SYNC_QUIET_MS = 6_000;
+
 /** A milestone label for a round, or null. */
 export function milestone(round: number, total: number): string | null {
-  if (round === total) return 'Last round!';
-  if (round * 2 === total) return 'Halfway!';
-  if (round === 100) return 'One hundred!';
-  if (round === 60) return 'A full hour!';
-  if (round === 50) return 'Fifty down!';
-  if (round === 30) return 'Thirty rounds in!';
+  if (round === total) return 'Last round';
+  if (round * 2 === total) return 'Halfway';
+  if (round === total - 5) return 'Five more after this';
   return null;
 }
 
@@ -71,7 +79,7 @@ export interface ActiveTwist {
   b: Seat;
   /** Scaled drink for 'all' and 'pick' twists. */
   drink: Drink | null;
-  /** Seats already tapped on a 'pick' twist. */
+  /** Seats marked on a 'pick' twist. They drink when the round closes; until then it can be undone. */
   picked: Seat[];
 }
 
@@ -86,8 +94,6 @@ export interface PHState {
   settings: PHSettings;
   total: number;
   intervalMs: number;
-  /** Units everybody takes per round (1 sip scaled by pace). */
-  unit: number;
   startedAt: number;
   pausedAt: number | null;
   pausedTotal: number;
@@ -97,15 +103,31 @@ export interface PHState {
   counter: number;
   /** Ms left in the round when `counter` last changed. */
   limitMs: number;
+  /** Running time when the clock was last sent out. */
+  syncedAt: number;
   phase: Phase;
   endReason: EndReason | null;
   plan: PlannedTwist[];
   twist: ActiveTwist | null;
+  /** Units per seat for the night tally: closed rounds only. */
   drinks: number[];
-  /** Rounds each player took part in (not on water). */
-  sips: number[];
+  shots: number[];
+  waters: number[];
+  /** Sip rounds this player chose to take as water. */
+  dry: number[];
+  /** Times a twist hit this player. */
+  caught: number[];
+  /** Times a twist called this player by name. */
+  called: number[];
+  /** Who is on water from here on. */
   water: boolean[];
+  /** Who takes water this round. */
+  wet: boolean[];
   gone: boolean[];
+  /** Rounds nobody heard (the phone was asleep). */
+  missed: number[];
+  /** Twists played to the end. */
+  twists: number;
 }
 
 export type PHAction =
@@ -114,7 +136,7 @@ export type PHAction =
   | { t: 'skip' }
   | { t: 'end' }
   | { t: 'water'; on: boolean }
-  | { t: 'pick'; seat: Seat };
+  | { t: 'pick'; seat: Seat; on: boolean };
 
 export function parseAction(x: unknown): PHAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
@@ -127,7 +149,7 @@ export function parseAction(x: unknown): PHAction | null {
     case 'water':
       return typeof x.on === 'boolean' ? { t: 'water', on: x.on } : null;
     case 'pick':
-      return isInt(x.seat, 0, 15) ? { t: 'pick', seat: x.seat } : null;
+      return isInt(x.seat, 0, 15) && typeof x.on === 'boolean' ? { t: 'pick', seat: x.seat, on: x.on } : null;
     default:
       return null;
   }
@@ -145,47 +167,97 @@ export const hostSeat = (s: Pick<PHState, 'n' | 'gone'>): Seat => {
 
 const elapsedAt = (s: PHState, now: number): number => Math.max(0, (s.pausedAt ?? now) - s.startedAt - s.pausedTotal);
 
-/** Twist rounds: about every fifth round, jittered by seed (never round 1, never the last round). */
+/** Twist rounds: about every fifth round, jittered by seed (never round 1, a water round or the last round). */
 function planTwists(rng: ReturnType<typeof makeRng>, settings: PHSettings, total: number, n: number): PlannedTwist[] {
   if (!settings.twists) return [];
   const rules = settings.night;
   const rounds: number[] = [];
   for (let base = 5; base < total; base += 5) {
-    const r = Math.max(2, Math.min(total - 1, base + rng.int(3) - 1));
-    if (!rounds.includes(r)) rounds.push(r);
+    const r = isWaterRound(base) ? base + (rng.int(2) ? 1 : -1) : base + rng.int(3) - 1;
+    rounds.push(r);
   }
   const used = new Set<string>();
-  return rounds.map((round, i) => {
+  const plan: PlannedTwist[] = [];
+  rounds.forEach((round, i) => {
     const frac = rounds.length > 1 ? i / (rounds.length - 1) : 1;
     const target = Math.max(1, Math.min(rules.level, 1 + Math.round((rules.level - 1) * frac))) as Level;
     const lo = Math.max(1, target - 1) as Level;
-    let pool = eligible(TWISTS, rules, { level: target, minLevel: lo, players: n }).filter((t) => !used.has(t.id));
-    if (pool.length === 0) pool = eligible(TWISTS, rules, { players: n }).filter((t) => !used.has(t.id));
-    if (pool.length === 0) pool = eligible(TWISTS, rules, { players: n });
-    if (pool.length === 0) pool = eligible(TWISTS, { ...rules, nope: [] }, { players: n });
-    const card = pool[rng.int(pool.length)]!;
-    used.add(card.id);
-    return { round, id: card.id };
+    const id = drawTwist(rng, rules, n, used, target, lo);
+    if (id === null) return;
+    used.add(id);
+    plan.push({ round, id });
   });
+  return plan;
 }
 
-function revealTwist(s: PHState, round: number): PHState {
-  const planned = s.plan.find((p) => p.round === round);
-  if (!planned) return s.twist ? { ...s, twist: null } : s;
-  const card = TWIST_BY_ID.get(planned.id);
+/** A card the crew allows: near the wanted level and new if possible. Null rather than one from their No-list. */
+export function drawTwist(rng: ReturnType<typeof makeRng>, rules: NightRules, players: number, used: ReadonlySet<string>, level: Level, minLevel: Level, cards: readonly Twist[] = TWISTS): string | null {
+  const allowed = eligible(cards, rules, { players });
+  const fresh = allowed.filter((t) => !used.has(t.id));
+  const near = fresh.filter((t) => t.level <= level && t.level >= minLevel);
+  const pool = near.length > 0 ? near : fresh.length > 0 ? fresh : allowed;
+  return pool.length > 0 ? pool[rng.int(pool.length)]!.id : null;
+}
+
+const plus = (xs: readonly number[], who: (i: Seat) => boolean, by = 1): number[] => xs.map((v, i) => (who(i) ? v + by : v));
+
+/** Write down what `who` took this round: the sip or water, and the twist if it hit them. */
+function settle(s: PHState, who: (i: Seat) => boolean): PHState {
+  const here = (i: Seat): boolean => !s.gone[i] && who(i);
+  const next: PHState = {
+    ...s,
+    drinks: plus(s.drinks, (i) => here(i) && !s.wet[i]),
+    waters: plus(s.waters, (i) => here(i) && !!s.wet[i]),
+    dry: isWaterRound(s.round) ? s.dry : plus(s.dry, (i) => here(i) && !!s.wet[i]),
+  };
+  const tw = s.twist;
+  if (!tw?.drink) return next;
+  const hit = (i: Seat): boolean => here(i) && (tw.kind === 'all' || tw.picked.includes(i));
+  const drank = (i: Seat): boolean => hit(i) && !s.water[i];
+  next.drinks = plus(next.drinks, drank, drinkUnits(tw.drink));
+  if (tw.drink.k === 'shot') next.shots = plus(next.shots, drank);
+  next.waters = plus(next.waters, (i) => hit(i) && !!s.water[i]);
+  if (tw.kind === 'pick') next.caught = plus(next.caught, hit);
+  return next;
+}
+
+function closeRound(s: PHState): PHState {
+  return { ...settle(s, () => true), twist: null, twists: s.twists + (s.twist ? 1 : 0) };
+}
+
+function finish(s: PHState, endReason: EndReason): PHState {
+  return { ...closeRound(s), phase: 'over', endReason, pausedAt: null, limitMs: 0, counter: s.counter + 1 };
+}
+
+function openRound(s: PHState, round: number): PHState {
+  return revealTwist({ ...s, round, wet: s.water.map((w) => w || isWaterRound(round)) });
+}
+
+const names = (card: Twist, token: 'a' | 'b'): boolean => card.text.includes(`{${token}}`);
+
+function revealTwist(s: PHState): PHState {
+  const planned = s.plan.find((p) => p.round === s.round);
+  let card = planned ? TWIST_BY_ID.get(planned.id) : undefined;
   if (!card) return { ...s, twist: null };
   const rng = makeRng(s.rng);
   const live = liveSeats(s);
-  const a = live.length > 0 ? live[rng.int(live.length)]! : 0;
+  // Players may have left since the cards were dealt.
+  if ((card.min ?? 1) > live.length) {
+    const id = drawTwist(rng, s.settings.night, live.length, new Set(s.plan.map((p) => p.id)), card.level, 1);
+    card = id === null ? undefined : TWIST_BY_ID.get(id);
+    if (!card) return { ...s, rng: rng.state(), twist: null };
+  }
+  const a = live[rng.int(live.length)] ?? 0;
   const others = live.filter((i) => i !== a);
   const b = others.length > 0 ? others[rng.int(others.length)]! : a;
   const drink = card.drink ? scaleDrink(card.drink, s.settings.night) : null;
-  let drinks = s.drinks;
-  if (card.kind === 'all' && drink) {
-    const u = drinkUnits(drink);
-    drinks = s.drinks.map((d, i) => (!s.gone[i] && !s.water[i] ? d + u : d));
-  }
-  return { ...s, rng: rng.state(), drinks, twist: { id: card.id, kind: card.kind, level: card.level, a, b, drink, picked: [] } };
+  const c = card;
+  return {
+    ...s,
+    rng: rng.state(),
+    called: plus(s.called, (i) => (i === a && names(c, 'a')) || (i === b && names(c, 'b'))),
+    twist: { id: c.id, kind: c.kind, level: c.level, a, b, drink, picked: [] },
+  };
 }
 
 // ---- views ------------------------------------------------------------------------------------
@@ -198,14 +270,20 @@ export interface PHPub {
   limitMs: number;
   counter: number;
   paused: boolean;
-  unit: number;
   phase: Phase;
   endReason: EndReason | null;
   twist: ActiveTwist | null;
   drinks: number[];
-  sips: number[];
+  shots: number[];
+  waters: number[];
+  dry: number[];
+  caught: number[];
+  called: number[];
   water: boolean[];
+  wet: boolean[];
   gone: boolean[];
+  missed: number[];
+  twists: number;
 }
 
 export type PHPriv = null;
@@ -220,14 +298,20 @@ export function publicView(s: PHState): PHPub {
     limitMs: s.limitMs,
     counter: s.counter,
     paused: s.pausedAt !== null,
-    unit: s.unit,
     phase: s.phase,
     endReason: s.endReason,
     twist: s.twist ? { ...s.twist, picked: s.twist.picked.slice() } : null,
     drinks: s.drinks.slice(),
-    sips: s.sips.slice(),
+    shots: s.shots.slice(),
+    waters: s.waters.slice(),
+    dry: s.dry.slice(),
+    caught: s.caught.slice(),
+    called: s.called.slice(),
     water: s.water.slice(),
+    wet: s.wet.slice(),
     gone: s.gone.slice(),
+    missed: s.missed.slice(),
+    twists: s.twists,
   };
 }
 
@@ -251,11 +335,13 @@ export function parseView(x: unknown): PHView | null {
   if (!isInt(p.limitMs, 0, p.intervalMs)) return null;
   if (!isInt(p.counter, 0, 10_000_000)) return null;
   if (typeof p.paused !== 'boolean') return null;
-  if (!isInt(p.unit, 1, 20)) return null;
   if (p.phase !== 'run' && p.phase !== 'over') return null;
   if (!(p.endReason === null || END_REASONS.includes(p.endReason as EndReason))) return null;
-  if (!isIntArray(p.drinks, n, 0, 1_000_000) || !isIntArray(p.sips, n, 0, 1000)) return null;
-  if (!isBoolArray(p.water, n) || !isBoolArray(p.gone, n)) return null;
+  if (!isIntArray(p.drinks, n, 0, 1_000_000)) return null;
+  if (!isIntArray(p.shots, n, 0, 1000) || !isIntArray(p.waters, n, 0, 1000) || !isIntArray(p.dry, n, 0, 1000)) return null;
+  if (!isIntArray(p.caught, n, 0, 1000) || !isIntArray(p.called, n, 0, 1000)) return null;
+  if (!isBoolArray(p.water, n) || !isBoolArray(p.wet, n) || !isBoolArray(p.gone, n)) return null;
+  if (!isIntArray(p.missed, null, 1, total) || p.missed.length > total || !isInt(p.twists, 0, total)) return null;
 
   let twist: ActiveTwist | null = null;
   if (p.twist !== null) {
@@ -282,14 +368,20 @@ export function parseView(x: unknown): PHView | null {
       limitMs: p.limitMs,
       counter: p.counter,
       paused: p.paused,
-      unit: p.unit,
       phase: p.phase,
       endReason: p.endReason as EndReason | null,
       twist,
       drinks: p.drinks,
-      sips: p.sips,
+      shots: p.shots,
+      waters: p.waters,
+      dry: p.dry,
+      caught: p.caught,
+      called: p.called,
       water: p.water,
+      wet: p.wet,
       gone: p.gone,
+      missed: p.missed,
+      twists: p.twists,
     },
     priv: null,
   };
@@ -303,135 +395,137 @@ export function init(players: PlayerInfo[], rawSettings: PHSettings, seed: numbe
   const rng = makeRng(seed);
   const total = settings.rounds;
   const plan = planTwists(rng, settings, total, n);
-  const unit = Math.max(1, drinkUnits(scaleDrink({ k: 'sip', n: 1 }, settings.night)));
   const intervalMs = settings.interval * 1000;
+  const zero = () => Array<number>(n).fill(0);
+  const no = () => Array<boolean>(n).fill(false);
   return {
     n,
     rng: rng.state(),
     settings,
     total,
     intervalMs,
-    unit,
     startedAt: now,
     pausedAt: null,
     pausedTotal: 0,
     round: 1,
     counter: 1,
     limitMs: intervalMs,
+    syncedAt: 0,
     phase: 'run',
     endReason: null,
     plan,
     twist: null,
-    drinks: Array<number>(n).fill(unit),
-    sips: Array<number>(n).fill(1),
-    water: Array<boolean>(n).fill(false),
-    gone: Array<boolean>(n).fill(false),
+    drinks: zero(),
+    shots: zero(),
+    waters: zero(),
+    dry: zero(),
+    caught: zero(),
+    called: zero(),
+    water: no(),
+    wet: no(),
+    gone: no(),
+    missed: [],
+    twists: 0,
   };
 }
 
-/** Advance rounds from the clock. Never moves backwards. */
+const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+
+/** Follow the clock. Never moves backwards. */
 export function tick(s: PHState, now: number): PHState | null {
   if (s.phase !== 'run' || s.pausedAt !== null) return null;
   const elapsed = elapsedAt(s, now);
   if (elapsed >= s.total * s.intervalMs) {
-    return { ...s, phase: 'over', endReason: 'done', twist: null, limitMs: 0, counter: s.counter + 1 };
+    return { ...finish(s, 'done'), round: s.total, missed: [...s.missed, ...range(s.round + 1, s.total)] };
   }
   const target = Math.min(s.total, Math.floor(elapsed / s.intervalMs) + 1);
-  if (target <= s.round) return null;
-
-  let next = s;
-  for (let r = s.round + 1; r <= target; r++) {
-    next = {
-      ...next,
-      round: r,
-      drinks: next.drinks.map((d, i) => (!next.gone[i] && !next.water[i] ? d + next.unit : d)),
-      sips: next.sips.map((c, i) => (!next.gone[i] && !next.water[i] ? c + 1 : c)),
-    };
-    next = revealTwist(next, r);
+  const left = Math.max(1, Math.ceil(target * s.intervalMs - elapsed));
+  if (target > s.round) {
+    const next = openRound({ ...closeRound(s), missed: [...s.missed, ...range(s.round + 1, target - 1)] }, target);
+    return { ...next, counter: s.counter + 1, limitMs: left, syncedAt: elapsed };
   }
-  return { ...next, counter: s.counter + 1, limitMs: Math.max(1, target * s.intervalMs - elapsed) };
+  if (target === s.round && elapsed - s.syncedAt >= SYNC_MS && left > SYNC_QUIET_MS) return { ...s, counter: s.counter + 1, limitMs: left, syncedAt: elapsed };
+  return null;
 }
 
 export function apply(s: PHState, seat: Seat, a: PHAction, now: number): PHState | null {
   if (!Number.isInteger(seat) || seat < 0 || seat >= s.n || s.gone[seat] || s.phase !== 'run') return null;
+  const leftIn = (t: PHState): number => Math.min(s.intervalMs, Math.max(1, Math.ceil(s.round * s.intervalMs - elapsedAt(t, now))));
 
   switch (a.t) {
     case 'pause': {
       if (s.pausedAt !== null) return null;
-      const left = Math.max(1, s.round * s.intervalMs - elapsedAt(s, now));
-      return { ...s, pausedAt: now, limitMs: Math.min(left, s.intervalMs), counter: s.counter + 1 };
+      return { ...s, pausedAt: now, limitMs: leftIn(s), counter: s.counter + 1 };
     }
     case 'resume': {
       if (s.pausedAt === null) return null;
-      const pausedTotal = s.pausedTotal + Math.max(0, now - s.pausedAt);
-      const t = { ...s, pausedAt: null, pausedTotal };
-      const left = Math.max(1, s.round * s.intervalMs - elapsedAt(t, now));
-      return { ...t, limitMs: Math.min(left, s.intervalMs), counter: s.counter + 1 };
+      const t = { ...s, pausedAt: null, pausedTotal: s.pausedTotal + Math.max(0, now - s.pausedAt) };
+      return { ...t, limitMs: leftIn(t), counter: s.counter + 1, syncedAt: elapsedAt(t, now) };
     }
     case 'skip':
       if (seat !== hostSeat(s) || !s.twist) return null;
       return { ...s, twist: null };
     case 'end':
-      if (seat !== hostSeat(s)) return null;
-      return { ...s, phase: 'over', endReason: 'ended', twist: null, pausedAt: null };
+      return seat === hostSeat(s) ? finish(s, 'ended') : null;
     case 'water': {
       if (s.water[seat] === a.on) return null;
-      const water = s.water.slice();
-      water[seat] = a.on;
-      return { ...s, water };
+      const water = s.water.map((w, i) => (i === seat ? a.on : w));
+      const intoRound = elapsedAt(s, now) - (s.round - 1) * s.intervalMs;
+      const early = intoRound < SWITCH_MS && !isWaterRound(s.round);
+      return { ...s, water, wet: early ? s.wet.map((w, i) => (i === seat ? a.on : w)) : s.wet };
     }
     case 'pick': {
       const tw = s.twist;
-      if (!tw || tw.kind !== 'pick' || !tw.drink) return null;
-      if (a.seat >= s.n || s.gone[a.seat] || tw.picked.includes(a.seat)) return null;
-      const drinks = s.drinks.slice();
-      if (!s.water[a.seat]) drinks[a.seat] = (drinks[a.seat] ?? 0) + drinkUnits(tw.drink);
-      return { ...s, drinks, twist: { ...tw, picked: [...tw.picked, a.seat] } };
+      if (!tw || tw.kind !== 'pick' || a.seat >= s.n || s.gone[a.seat]) return null;
+      if (seat !== a.seat && seat !== hostSeat(s)) return null;
+      if (tw.picked.includes(a.seat) === a.on) return null;
+      return { ...s, twist: { ...tw, picked: a.on ? [...tw.picked, a.seat] : tw.picked.filter((i) => i !== a.seat) } };
     }
   }
 }
 
-export function leave(s: PHState, seat: Seat, now: number): PHState | null {
+export function leave(s: PHState, seat: Seat, _now: number): PHState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
-  const gone = s.gone.slice();
-  gone[seat] = true;
-  const next: PHState = { ...s, gone };
+  // Their last round counts before they go.
+  const done = s.phase === 'run' ? settle(s, (i) => i === seat) : s;
+  const next: PHState = { ...done, gone: s.gone.map((g, i) => g || i === seat) };
   if (s.phase === 'over') return next;
-  if (liveSeats(next).length < 2) {
-    return { ...next, phase: 'over', endReason: 'left', twist: null, pausedAt: s.pausedAt === null ? null : now };
-  }
-  return next;
+  const live = liveSeats(next);
+  if (live.length < 2) return finish(next, 'left');
+  const tw = next.twist;
+  if (!tw) return next;
+  // A twist never waits for somebody who is not here: the next player along steps in.
+  const stand = (other: Seat): Seat => live.find((i) => i > seat && i !== other) ?? live.find((i) => i !== other)!;
+  const a = tw.a === seat ? stand(tw.b) : tw.a;
+  const b = tw.b === seat ? stand(a) : tw.b;
+  return { ...next, twist: { ...tw, a, b, picked: tw.picked.filter((i) => i !== seat) } };
 }
 
-export function survivors(p: PHPub): Seat[] {
-  return p.sips.map((c, i) => (!p.gone[i] && c >= p.round ? i : -1)).filter((i) => i >= 0);
-}
+/** Rounds the table really played. */
+export const played = (p: Pick<PHPub, 'round' | 'missed'>): number => p.round - p.missed.length;
 
 export function summary(p: PHPub): ViewSummary {
   const drinks = p.drinks.slice();
-  const scores = p.sips.slice();
-  if (p.phase === 'over') {
-    return { toAct: [], passTo: null, status: 'Power hour over', scores, drinks, outcome: outcome(p) };
-  }
-  const live = p.gone.map((g, i) => (g ? -1 : i)).filter((i) => i >= 0);
+  const counts = { shots: p.shots.slice(), finishes: Array<number>(p.n).fill(0), waters: p.waters.slice() };
+  if (p.phase === 'over') return { toAct: [], passTo: null, status: 'The record is over', drinks, counts, outcome: outcome(p) };
+  const mins = Math.ceil(((p.total - p.round + 1) * p.intervalMs) / 60_000);
   return {
-    toAct: live,
+    toAct: p.gone.map((g, i) => (g ? -1 : i)).filter((i) => i >= 0),
     passTo: null,
-    status: `Round ${p.round} / ${p.total}${p.paused ? ' · paused' : ''}`,
-    scores,
+    quiet: true,
+    status: p.paused ? 'Paused' : `${mins} min to go`,
     drinks,
+    counts,
     outcome: null,
   };
 }
 
 function outcome(p: PHPub): Outcome {
-  const winners = survivors(p);
-  const early = p.endReason === 'ended' ? `Called after round ${p.round}. ` : p.endReason === 'left' ? 'The table emptied out. ' : '';
-  const text =
-    winners.length === 0
-      ? `${early}Nobody took every sip. Hydration heroes!`
-      : `${early}${winners.length} ${winners.length === 1 ? 'player' : 'players'} took every sip (${p.round} rounds).`;
-  return { winners: [], title: p.endReason === 'done' ? 'Power hour complete!' : "That's time!", text };
+  const n = played(p);
+  const rounds = `${n} ${n === 1 ? 'round' : 'rounds'}`;
+  const title = p.endReason === 'done' ? "That's the whole record" : p.endReason === 'left' ? 'The studio is empty' : 'Needle up';
+  const text = p.endReason === 'done' ? (p.missed.length ? `${rounds} played. ${p.missed.length} went by while the phone was asleep.` : `All ${rounds} played.`) : `You played ${rounds} of ${p.total}.`;
+  return { winners: [], title, text };
 }
 
 export const engine: GameEngine<PHState, PHAction, PHPub, PHPriv, PHSettings> = {

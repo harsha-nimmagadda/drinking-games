@@ -1,281 +1,309 @@
-import { DrinkCard, drinkText, fill, seatPicker, Timer } from '../../drink';
-import { seatColor } from '../../party/colors';
-import { avatar, bigButton, burstConfetti, buttonRow, injectStyle, note, PartyScreen, promptCard } from '../../party/kit';
-import { h } from '../../ui/dom';
+/** The deck: the countdown on the label, what everybody takes, the twist sleeve, the hour as a waveform. */
+import { fill, LEVELS } from '../../drink';
+import { avatar } from '../../party/avatar';
+import { openModal, type ModalHandle } from '../../ui/dialog';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { hostSeat, milestone, survivors, type PHAction, type PHPriv, type PHPub, type PHSettings, type PHView } from './engine';
+import { ARM_REST, armAngle, deck, drop, meter, wave } from './art';
+import { hostSeat, isWaterRound, type PHAction, type PHPriv, type PHPub, type PHSettings } from './engine';
+import { renderResults } from './results';
+import { sounds } from './sounds';
+import { joinNames, nextLine, nowLine, twistAsk } from './text';
 import { TWIST_BY_ID } from './twists';
 
-const CSS = `
-.ph .ph-timer-box { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0 2px; }
-.ph .ph-timer-box .dk-timer { width: min(72vw, 46vh, 340px); height: min(72vw, 46vh, 340px); margin: 0 auto; }
-.ph .ph-timer-box .dk-timer-ring { stroke-width: 9; }
-.ph .ph-timer-box .dk-timer-text { font-size: clamp(2.6rem, 17vw, 5.4rem); }
-.ph .ph-round { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.8rem, 9vw, 3rem); line-height: 1; letter-spacing: .02em; }
-.ph .ph-round small { font-size: .45em; color: var(--dim); font-weight: 800; margin-left: 6px; }
-.ph .ph-paused {
-  font-family: var(--font-display); font-weight: 900; font-size: clamp(2rem, 11vw, 3.6rem); text-align: center; line-height: 1.05;
-  padding: 18px 10px; border-radius: 28px; border: 3px dashed var(--accent); color: var(--accent); width: min(100%, 420px);
-}
-.ph .ph-paused small { display: block; font-size: .4em; color: var(--dim); margin-top: 6px; }
-.ph .ph-milestone {
-  text-align: center; font-family: var(--font-display); font-weight: 900; font-size: clamp(1.3rem, 6vw, 2rem);
-  padding: 8px 14px; border-radius: 20px; background: rgba(184, 255, 60, .14); color: var(--good); border: 2px solid var(--good);
-}
-.ph .ph-twist-picks { display: flex; flex-direction: column; gap: 8px; }
-.ph .ph-twist-hint { font-weight: 800; color: var(--dim); font-size: .95rem; text-align: center; }
-.ph .ph-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.ph .ph-list { display: flex; flex-direction: column; gap: 6px; }
-.ph .ph-row {
-  display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 18px;
-  background: var(--panel); border: 2px solid var(--border-soft); min-height: 52px;
-}
-.ph .ph-row.water { border-color: var(--lvl-1); background: rgba(79, 209, 197, .1); }
-.ph .ph-row.gone { opacity: .45; }
-.ph .ph-row .avatar { --av: var(--ink); }
-.ph .ph-name { flex: 1; min-width: 6ch; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph .ph-count { font-variant-numeric: tabular-nums; font-weight: 900; color: var(--accent); white-space: nowrap; }
-.ph .ph-water-btn { min-height: 44px; }
-.ph .ph-water-btn.on { border-color: var(--lvl-1); background: rgba(79, 209, 197, .2); color: var(--lvl-1); }
-.ph .ph-section { display: flex; flex-direction: column; gap: 8px; }
-.ph .ph-section h3 { margin: 0; font-size: .85rem; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); }
-.ph-flash {
-  position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  background: radial-gradient(circle at 50% 45%, var(--accent), var(--pink, #ff2e93)); color: #120d1c; text-align: center; pointer-events: none;
-  animation: ph-flash-in .18s ease-out, ph-flash-out .35s ease-in 1.65s forwards;
-}
-.ph-flash .ph-flash-main { font-family: var(--font-display); font-weight: 900; font-size: clamp(3.2rem, 20vw, 9rem); line-height: 1; }
-.ph-flash .ph-flash-sub { font-weight: 900; font-size: clamp(1.2rem, 6vw, 2.2rem); }
-@keyframes ph-flash-in { from { transform: scale(1.25); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes ph-flash-out { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ph-flash { animation: ph-flash-out .35s ease-in 1.65s forwards; } }
-`;
+/** How long SIP fills the screen. The twist waits for it. */
+const CALL_MS = 2000;
+/** A guest's clock is only moved if it is really off. */
+const DRIFT_MS = 350;
 
-const fmtClock = (ms: number): string => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
-};
+const calm = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** A word this long only fits a small button in smaller type. */
+const longName = (name: string): string => (name.split(' ').some((w) => w.length > 9) ? 'long' : '');
+
+/** A buzz where the phone can, and only once somebody has touched the page (browsers log an error before that). */
+function buzz(pattern: number[]): void {
+  if (!navigator.userActivation?.hasBeenActive) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* not supported */
+  }
+}
 
 export function createUI(ctx: UICtx<PHAction, PHSettings>): GameUI<PHPub, PHPriv> {
-  injectStyle('power-hour', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'ph' });
-  const timer = new Timer();
-  const twistCard = new DrinkCard();
   const names = ctx.players.map((p) => p.name);
-  const nameOf = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
-  const anyLocal = (): Seat => ctx.localSeats[0] ?? 0;
-  const timeouts = new Set<ReturnType<typeof setTimeout>>();
-  const later = (fn: () => void, ms: number) => {
-    const t = setTimeout(() => {
-      timeouts.delete(t);
-      fn();
-    }, ms);
-    timeouts.add(t);
-  };
+  const nameOf = (s: Seat): string => names[s] ?? `Player ${s + 1}`;
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
+  const first = ctx.localSeats[0] ?? 0;
 
-  let lastRound = 0;
-  let lastCounter = -1;
-  let overShown = false;
+  // ---- fixed parts ----
+  const table = deck();
+  const now = h('b');
+  const next = h('span');
+  const plate = h('div', { class: 'ph-plate', attrs: { 'aria-live': 'polite' } }, now, next);
+  const sleeve = h('section', { class: 'ph-sleeve', attrs: { hidden: '', 'aria-live': 'polite' } });
+  const strip = h('div', { class: 'ph-wave' });
+  const foot = h('div', { class: 'ph-foot' });
+  const closed = h('div', { class: 'ph-closed', attrs: { hidden: '' } });
+  const root = h('div', { class: 'ph' }, h('div', { class: 'ph-deck' }, table.el), plate, sleeve, strip, foot, closed);
+  ctx.mount.replaceChildren(root);
+
+  // ---- state of this screen only ----
+  let pub: PHPub | null = null;
+  let seenRound = 0;
+  let seenCounter = -1;
+  let wasPaused = false;
+  /** When this round ends on this phone's clock; null while paused. Wall clock: it keeps going while the phone sleeps. */
   let deadline: number | null = null;
-  let lastBeep = -1;
-  let flashEl: HTMLElement | null = null;
+  let lastSecs = -1;
+  let beatTimer: ReturnType<typeof setTimeout> | null = null;
+  let callEl: HTMLElement | null = null;
+  let callTimer: ReturnType<typeof setTimeout> | null = null;
+  let shownTwist = '';
+  let sheet: ModalHandle | null = null;
+  const sheetBody = h('div', { class: 'ph-people' });
+  const sig = new Map<HTMLElement, string>();
+  /** Rebuild a part only when what it shows has changed (updates come often, taps must not get lost). */
+  const part = (el: HTMLElement, key: unknown, build: () => Child[]): boolean => {
+    const k = JSON.stringify(key);
+    if (sig.get(el) === k) return false;
+    sig.set(el, k);
+    // The list keeps its place while names are being tapped.
+    const top = el.querySelector('.ph-people')?.scrollTop ?? 0;
+    const own = el.scrollTop;
+    const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    el.replaceChildren();
+    for (const c of build()) if (c) el.append(c);
+    const list = el.querySelector('.ph-people');
+    if (list) list.scrollTop = top;
+    if (own) el.scrollTop = own;
+    if (focus) el.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
+    return true;
+  };
+  const button = (key: string, cls: string, text: string, onClick: () => void, sub = ''): HTMLButtonElement =>
+    h('button', { class: `btn ${cls}`, attrs: { type: 'button', 'data-key': key }, on: { click: onClick } }, h('span', { text }), sub ? h('small', { text: sub }) : null);
 
-  // Countdown beeps for the last 3 seconds (the kit timer is silent).
-  const beeper = setInterval(() => {
-    if (deadline === null) return;
-    const left = Math.ceil((deadline - performance.now()) / 1000);
-    if (left >= 1 && left <= 3 && left !== lastBeep) {
-      lastBeep = left;
-      ctx.sound('tick');
+  // ---- the clock ----
+
+  /** Once a second, on the second: number, ring and arm step together. Nothing moves in between. */
+  function beat(): void {
+    if (beatTimer) clearTimeout(beatTimer);
+    beatTimer = null;
+    const p = pub;
+    if (!p || p.phase === 'over') return;
+    const left = Math.max(0, Math.min(p.intervalMs, deadline === null ? p.limitMs : deadline - Date.now()));
+    const secs = Math.ceil(left / 1000);
+    if (secs !== lastSecs) {
+      const last5 = !p.paused && secs <= 5;
+      table.num.textContent = String(secs);
+      root.classList.toggle('last5', last5 && secs > 0);
+      const done = 1 - (secs * 1000) / p.intervalMs;
+      table.ring.style.strokeDashoffset = String(100 - done * 100);
+      if (!p.paused) table.arm.style.transform = `rotate(${armAngle(done)}deg)`;
+      if (last5 && secs > 0 && lastSecs > secs) sounds.tick(secs);
+      lastSecs = secs;
     }
-  }, 200);
-
-  function chime(): void {
-    ctx.sound('win');
-    later(() => ctx.sound('claim'), 480);
-    later(() => ctx.sound('hit'), 900);
+    if (deadline !== null && left > 0) beatTimer = setTimeout(beat, left - (secs - 1) * 1000 + 8);
   }
 
-  function flash(pub: PHPub): void {
-    flashEl?.remove();
-    const el = h(
-      'div',
-      { class: 'ph-flash', attrs: { 'aria-hidden': 'true' } },
-      h('div', { class: 'ph-flash-main', text: 'DRINK! 🍺' }),
-      h('div', { class: 'ph-flash-sub', text: `Everyone takes ${drinkText({ k: 'sip', n: pub.unit })}` }),
+  function setClock(p: PHPub, fresh: boolean): void {
+    if (p.counter === seenCounter) return;
+    seenCounter = p.counter;
+    const target = p.paused ? null : Date.now() + p.limitMs;
+    if (fresh || target === null || deadline === null || Math.abs(target - deadline) > DRIFT_MS) deadline = target;
+    if (p.paused !== wasPaused) {
+      lastSecs = -1;
+      if (p.paused) {
+        table.arm.style.transform = `rotate(${ARM_REST}deg)`;
+        sounds.stop();
+      } else sounds.start();
+      wasPaused = p.paused;
+    }
+    beat();
+  }
+  const onVisible = (): void => {
+    if (!document.hidden) beat();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+
+  // ---- things that happen once ----
+
+  function endCall(): void {
+    if (callTimer) clearTimeout(callTimer);
+    callTimer = null;
+    callEl?.remove();
+    callEl = null;
+  }
+
+  /** The chime: the record scratches, the deck jumps, and one word fills the screen. */
+  function chime(p: PHPub): void {
+    endCall();
+    const water = isWaterRound(p.round) || (me !== null && p.wet[me] === true);
+    if (water) sounds.water();
+    else sounds.sip();
+    buzz(water ? [120] : [160, 80, 160]);
+    callEl = h('div', { class: `ph-call${water ? ' water' : ''}`, attrs: { 'aria-hidden': 'true' } }, h('b', { text: water ? 'Water' : 'Sip' }));
+    root.append(callEl);
+    callTimer = setTimeout(() => {
+      endCall();
+      if (pub) paint(pub);
+    }, CALL_MS);
+    if (calm()) return;
+    callEl.animate([{ transform: 'scaleY(.2)', opacity: 0 }, { transform: 'scaleY(1.08)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+    callEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: CALL_MS - 220, fill: 'forwards' });
+    table.record.animate(
+      [{ transform: 'rotate(0)' }, { transform: 'rotate(48deg)', offset: 0.2 }, { transform: 'rotate(-34deg)', offset: 0.42 }, { transform: 'rotate(72deg)', offset: 0.68 }, { transform: 'rotate(0)' }],
+      { duration: 900, easing: 'ease-in-out' },
     );
-    flashEl = el;
-    ctx.mount.append(el);
-    later(() => {
-      el.remove();
-      if (flashEl === el) flashEl = null;
-    }, 2100);
+    table.el.animate([{ transform: 'none' }, { transform: 'scale(1.045)' }, { transform: 'none' }, { transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 520, delay: 440, easing: 'ease-out' });
   }
 
-  function playerList(pub: PHPub): HTMLElement {
-    const rows = ctx.players.map((p) => {
-      const gone = pub.gone[p.seat] === true;
-      const wet = pub.water[p.seat] === true;
-      const mine = ctx.localSeats.includes(p.seat);
-      const btn = h('button', {
-        class: `btn tiny ph-water-btn${wet ? ' on' : ''}`,
-        text: wet ? '💧 On water' : "💧 I'm on water",
-        attrs: { type: 'button', 'aria-pressed': String(wet) },
-        on: { click: () => ctx.act({ t: 'water', on: !wet }, p.seat) },
-      });
-      btn.disabled = gone || !mine || pub.phase === 'over';
-      const row = h(
-        'div',
-        { class: `ph-row${wet ? ' water' : ''}${gone ? ' gone' : ''}` },
-        avatar(p.name, p.seat, 'sm'),
-        h('span', { class: 'ph-name', text: p.name }),
-        h('span', { class: 'ph-count', text: `🍺 ${pub.sips[p.seat] ?? 0}` }),
-        pub.phase === 'over' ? null : btn,
-      );
-      row.style.setProperty('--ink', seatColor(p.seat));
-      return row;
-    });
-    return h('div', { class: 'ph-section' }, h('h3', { text: 'Players · tap your own button to switch to water' }), h('div', { class: 'ph-list' }, ...rows));
+  // ---- painting ----
+
+  function person(p: PHPub, s: Seat, on: boolean, note: string, onClick: () => void): HTMLElement {
+    return h(
+      'button',
+      { class: `ph-person${on ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(on), 'data-key': `p${s}` }, on: { click: onClick } },
+      avatar(nameOf(s), s, 'sm'),
+      h('span', { class: s === me ? '' : longName(nameOf(s)) }, s === me ? 'You' : nameOf(s), note ? h('small', { text: note }) : null),
+      on ? (p.water[s] ? drop() : h('i', { text: '✓' })) : null,
+    );
   }
 
-  function twistBlock(pub: PHPub): HTMLElement | null {
-    const tw = pub.twist;
-    if (!tw) return null;
-    const raw = TWIST_BY_ID.get(tw.id);
-    if (!raw) return null;
-    const text = fill(raw.text, { names, actor: tw.a, target: tw.b, drink: raw.drink, rules: ctx.settings.night });
-    twistCard.set({
-      id: `${tw.id}:${pub.round}`,
-      level: tw.level,
-      label: '🌀 Twist!',
-      text,
-      drink: tw.drink ?? undefined,
-      sub: tw.kind === 'all' ? 'Added to everyone\'s tally' : tw.kind === 'pick' ? 'Tap who drinks below' : undefined,
-    });
-    const parts: (HTMLElement | null)[] = [twistCard.el];
-    if (tw.kind === 'pick' && tw.drink) {
-      const left = ctx.players.filter((p) => !pub.gone[p.seat] && !tw.picked.includes(p.seat));
-      if (tw.picked.length > 0) {
-        parts.push(
-          h(
-            'div',
-            { class: 'ph-chips' },
-            ...tw.picked.map((s) => h('span', { class: 'dk-drink' }, `${nameOf(s)} ${pub.water[s] ? '💧' : '🍺'}`)),
-          ),
-        );
-      }
-      if (left.length > 0) {
-        parts.push(
-          h(
-            'div',
-            { class: 'ph-twist-picks' },
-            h('div', { class: 'ph-twist-hint', text: `Tap each player it hits: ${drinkText(tw.drink)}` }),
-            seatPicker(left, (seat) => ctx.act({ t: 'pick', seat }, anyLocal()), { columns: 2 }),
-          ),
-        );
-      }
-    }
-    return h('div', { class: 'ph-section' }, ...parts);
-  }
-
-  function render(view: PHView, _viewer: Seat | null, _canAct: boolean): void {
-    const { pub } = view;
-    const isHost = ctx.localSeats.includes(hostSeat(pub));
-    const canPause = ctx.localSeats.some((s) => !pub.gone[s]);
-
-    if (pub.phase === 'over') {
-      timer.sync(null, 0);
-      deadline = null;
-      if (flashEl) {
-        flashEl.remove();
-        flashEl = null;
-      }
-      if (!overShown) {
-        overShown = true;
-        ctx.sound('win');
-        if (pub.endReason === 'done') burstConfetti(ctx.mount, { count: 90 });
-      }
-      const surv = survivors(pub);
-      const title = pub.endReason === 'done' ? 'Power hour complete! 🏆' : 'Power hour over';
-      const survText =
-        surv.length === 0 ? 'Nobody took every sip. Water heroes all round.' : `Survivors: ${surv.map(nameOf).join(', ')}`;
-      const rows = ctx.players.map((p) => {
-        const row = h(
-          'div',
-          { class: `ph-row${pub.gone[p.seat] ? ' gone' : ''}${pub.water[p.seat] ? ' water' : ''}` },
-          avatar(p.name, p.seat, 'sm'),
-          h('span', { class: 'ph-name', text: `${surv.includes(p.seat) ? '🏅 ' : ''}${p.name}` }),
-          h('span', { class: 'ph-count', text: `🍺 ${pub.sips[p.seat] ?? 0} / ${pub.round}` }),
-        );
-        row.style.setProperty('--ink', seatColor(p.seat));
-        return row;
-      });
-      scr.setHeader(`${pub.round} / ${pub.total}`, 'Finished');
-      scr.setPrompt(promptCard('Final tally', title, { sub: survText, tone: 'good' }));
-      scr.setBody(h('div', { class: 'ph-section' }, h('h3', { text: 'Sips taken (rounds joined)' }), h('div', { class: 'ph-list' }, ...rows)));
-      scr.setFooter();
+  function paintSleeve(p: PHPub): void {
+    const t = p.twist;
+    const card = t ? TWIST_BY_ID.get(t.id) : undefined;
+    const show = !!t && !!card && !callEl;
+    root.classList.toggle('twisted', show);
+    sleeve.hidden = !show;
+    if (!show) {
+      if (!t) shownTwist = '';
       return;
     }
-
-    // ---- running ----
-    const roundChanged = pub.round !== lastRound;
-    if (roundChanged) {
-      if (lastRound !== 0 || pub.round === 1) {
-        flash(pub);
-        chime();
+    const host = ctx.localSeats.includes(hostSeat(p));
+    const how = me === null ? 'table' : host ? 'host' : 'guest';
+    const mark = (s: Seat, on: boolean): void => {
+      sounds.tap(on);
+      ctx.act({ t: 'pick', seat: s, on }, me ?? s);
+    };
+    part(sleeve, [p.round, t, p.gone, t.kind === 'pick' ? p.water : 0], () => {
+      const text = fill(card.text, { names, actor: t.a, target: t.b, drink: card.drink, rules: ctx.settings.night });
+      const picks: Child[] = [];
+      if (t.kind === 'pick') {
+        if (how === 'guest') {
+          const mine = t.picked.includes(me!);
+          const others = t.picked.filter((s) => s !== me).map(nameOf);
+          picks.push(button('me', `ph-me${mine ? ' on' : ''}`, mine ? '✓ It hit me' : "That's me", () => mark(me!, !mine), mine ? 'Tap again to undo' : ''));
+          if (others.length) picks.push(h('p', { class: 'ph-hit', text: `Hit: ${joinNames(others)}` }));
+        } else {
+          const live = ctx.players.filter((x) => !p.gone[x.seat]);
+          picks.push(h('div', { class: 'ph-people' }, ...live.map((x) => person(p, x.seat, t.picked.includes(x.seat), '', () => mark(x.seat, !t.picked.includes(x.seat))))));
+        }
       }
-      const ms = milestone(pub.round, pub.total);
-      if (ms && pub.round > 1) burstConfetti(ctx.mount, { count: 70 });
-      lastRound = pub.round;
-    }
-    if (pub.counter !== lastCounter) {
-      lastCounter = pub.counter;
-      lastBeep = -1;
-      deadline = pub.paused ? null : performance.now() + pub.limitMs;
-    }
-    timer.sync(pub.paused ? null : pub.counter, pub.limitMs);
+      return [
+        h('header', null, h('h3', { text: 'Twist' }), h('span', { class: 'ph-lvl' }, meter(t.level), LEVELS[t.level].label), host ? button('skip', 'ph-skip', 'Skip', () => (sounds.tap(false), ctx.act({ t: 'skip' }, hostSeat(p)))) : null),
+        h('p', { class: `ph-text${text.length > 110 ? ' long' : ''}`, text }),
+        t.drink ? h('p', { class: `ph-ask ${t.kind}`, text: twistAsk(t, how) }) : null,
+        ...picks,
+      ];
+    });
+    const id = `${p.round}:${t.id}`;
+    if (id === shownTwist) return;
+    shownTwist = id;
+    sounds.sleeve();
+    if (!calm()) sleeve.animate([{ transform: 'translateX(105%) rotate(3deg)' }, { transform: 'translateX(-2%)', offset: 0.75 }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  }
 
-    const ms = milestone(pub.round, pub.total);
-    const mid = pub.paused
-      ? h('div', { class: 'ph-paused' }, 'PAUSED', h('small', { text: `${fmtClock(pub.limitMs)} left in this round` }))
-      : timer.el;
-    const timerBox = h(
-      'div',
-      { class: 'ph-timer-box' },
-      h('div', { class: 'ph-round' }, `${pub.round} / ${pub.total}`, h('small', { text: `every ${Math.round(pub.intervalMs / 1000)}s` })),
-      mid,
-      h('div', { class: 'pk-note', text: `Next sip: everyone takes ${drinkText({ k: 'sip', n: pub.unit })}` }),
-    );
-    scr.setHeader(`Round ${pub.round} / ${pub.total}`, pub.paused ? 'Paused' : 'Sip time!');
-    scr.setPrompt(timerBox);
-    scr.setBody(
-      ms ? h('div', { class: 'ph-milestone', text: ms }) : null,
-      twistBlock(pub),
-      playerList(pub),
-      note('Put your own playlist on: change song every round for the classic feel.'),
-    );
-    scr.setFooter(
-      buttonRow(
-        pub.paused
-          ? bigButton('▶ Resume', () => ctx.act({ t: 'resume' }, anyLocal()), { variant: 'primary', disabled: !canPause })
-          : bigButton('⏸ Pause', () => ctx.act({ t: 'pause' }, anyLocal()), { disabled: !canPause }),
-        pub.twist && isHost ? bigButton('Skip twist', () => ctx.act({ t: 'skip' }, hostSeat(pub)), { variant: 'ghost' }) : null,
-        ctx.requestEnd ? bigButton('End', ctx.requestEnd, { variant: 'danger' }) : null,
+  /** Which way somebody is switching, when it starts with the next round. */
+  function later(p: PHPub, s: Seat): string {
+    if (isWaterRound(p.round) || p.water[s] === p.wet[s]) return '';
+    return p.water[s] ? 'from next round' : 'sips next round';
+  }
+
+  function paintSheet(p: PHPub): void {
+    if (!sheet || sheet.closed) return;
+    const live = ctx.players.filter((x) => !p.gone[x.seat]);
+    part(sheetBody, [p.water, p.wet, p.round, p.gone], () =>
+      live.map((x) =>
+        person(p, x.seat, p.water[x.seat]!, later(p, x.seat), () => {
+          sounds.tap(!p.water[x.seat]);
+          ctx.act({ t: 'water', on: !p.water[x.seat] }, x.seat);
+        }),
       ),
     );
   }
 
+  function openSheet(): void {
+    sounds.tap();
+    sheet = openModal({
+      title: 'Who is on water?',
+      body: [h('p', { class: 'ph-sheet-note', text: 'Tap a name to swap its sips for water, and again to swap back.' }), sheetBody],
+      transient: true,
+      onClose: () => (sheet = null),
+    });
+    if (pub) paintSheet(pub);
+  }
+
+  function paintFoot(p: PHPub): void {
+    const wet = me !== null && p.water[me] === true;
+    const count = p.water.filter((w, i) => w && !p.gone[i]).length;
+    const sub = me !== null ? later(p, me) : '';
+    part(foot, [p.paused, wet, me === null ? count : 0, sub], () => {
+      const water = me === null ? button('water', 'ph-water', count ? `Water: ${count}` : 'Water', openSheet) : button('water', `ph-water${wet ? ' on' : ''}`, wet ? 'On water' : 'Water', () => (sounds.tap(!wet), ctx.act({ t: 'water', on: !wet })), sub);
+      if (me !== null) water.setAttribute('aria-pressed', String(wet));
+      water.prepend(drop());
+      return [
+        p.paused ? button('pause', 'primary', 'Play', () => ctx.act({ t: 'resume' }, first)) : button('pause', '', 'Pause', () => ctx.act({ t: 'pause' }, first)),
+        water,
+        ctx.requestEnd ? button('end', 'ph-end', 'End', ctx.requestEnd) : null,
+      ];
+    });
+  }
+
+  function paint(p: PHPub): void {
+    root.classList.toggle('paused', p.paused);
+    const line = nowLine(p, me);
+    if (now.textContent !== line) now.textContent = line;
+    const after = nextLine(p);
+    if (next.textContent !== after) next.textContent = after;
+    table.unit.textContent = p.paused ? 'paused' : 'seconds';
+    part(strip, [p.round, p.missed], () => [wave(p.total, p.round, p.missed), h('b', { attrs: { 'aria-label': `Round ${p.round} of ${p.total}` } }, String(p.round), h('small', { text: `/${p.total}` }))]);
+    paintSleeve(p);
+    paintFoot(p);
+    paintSheet(p);
+  }
+
   return {
-    update(view, viewer, canAct) {
-      render(view, viewer, canAct);
+    update(view) {
+      const p = view.pub;
+      pub = p;
+      const over = p.phase === 'over';
+      if (over && closed.hidden) {
+        endCall();
+        beat();
+        sheet?.close();
+        sounds.over();
+        closed.replaceChildren(renderResults({ pub: p, players: ctx.players, localSeats: ctx.localSeats }));
+      }
+      root.classList.toggle('over', over);
+      closed.hidden = !over;
+      if (over) {
+        seenRound = 0;
+        seenCounter = -1;
+        return;
+      }
+      const fresh = p.round !== seenRound;
+      seenRound = p.round;
+      setClock(p, fresh);
+      if (fresh) chime(p);
+      paint(p);
     },
     destroy() {
-      clearInterval(beeper);
-      for (const t of timeouts) clearTimeout(t);
-      timeouts.clear();
-      flashEl?.remove();
-      timer.destroy();
-      scr.destroy();
+      if (beatTimer) clearTimeout(beatTimer);
+      endCall();
+      sheet?.close();
+      document.removeEventListener('visibilitychange', onVisible);
+      root.remove();
     },
   };
 }
