@@ -1,0 +1,278 @@
+/* Never Have I Ever: a police line-up. Light chart wall, black boards, one red stamp. Everything scoped to this game. */
+html[data-game="never-have-i"] {
+  --bg: #d9dccf;
+  --bg-2: #cfd3c4;
+  --panel: #e8eade;
+  --panel-2: #f3efe4;
+  --panel-solid: #eceee3;
+  --input-bg: #f8f6ee;
+  --border: #7b8175;
+  --border-soft: #a9ae9f;
+  --text: #23262b;
+  --dim: #51564e;
+  --accent: #2c4a78;
+  --accent-ink: #f3efe4;
+  --lime: #2c4a78;
+  --pink: #b8261c;
+  --cyan: #2c4a78;
+  --good: #2f6240;
+  --danger: #a32018;
+  --warn: #7d5310;
+  --nh-board: #23262b;
+  --nh-paper: #f3efe4;
+  --nh-red: #b8261c;
+  --nh-floor: #b9bcae;
+  --nh-name-max: 20px;
+  --font: 'Archivo Narrow', 'Arial Narrow', system-ui, sans-serif;
+  --font-display: 'Special Elite', 'Courier New', monospace;
+  --radius: 4px;
+  --shadow: 0 2px 0 rgba(35, 38, 43, .16);
+  color-scheme: light;
+  background: var(--bg);
+}
+html[data-game="never-have-i"] body {
+  background: var(--bg);
+  font-size: 17px;
+  font-weight: 500;
+}
+html[data-game="never-have-i"] :is(h1, h2, .modal-title, .curtain-big, .game-name) { font-weight: 400; letter-spacing: 0; }
+html[data-game="never-have-i"] ::placeholder { color: #6a6f64; }
+
+/* ---- shell parts ---- */
+html[data-game="never-have-i"] .mbar { background: var(--nh-board); color: var(--nh-paper); padding-bottom: 6px; }
+html[data-game="never-have-i"] .mbar-title h2 { color: var(--nh-paper); font-size: 1.12rem; line-height: 1.25; }
+html[data-game="never-have-i"] .mbar-status { color: #c9ccbf; font-size: .92rem; }
+html[data-game="never-have-i"] .mbar-status.my-turn { color: #f0c069; animation: none; }
+html[data-game="never-have-i"] .mbar .icon-btn { width: 44px; height: 44px; background: transparent; border: 1px solid #6c7267; color: var(--nh-paper); border-radius: 4px; }
+html[data-game="never-have-i"] .btn { border: 2px solid var(--nh-board); border-radius: 4px; background: var(--nh-paper); color: var(--text); font-weight: 700; box-shadow: none; }
+html[data-game="never-have-i"] .btn:hover:not(:disabled) { background: #fffdf6; border-color: var(--nh-board); }
+html[data-game="never-have-i"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="never-have-i"] .btn.big { border-radius: 4px; font-size: 1.25rem; min-height: 56px; }
+html[data-game="never-have-i"] .btn.primary { background: var(--nh-board); border-color: var(--nh-board); color: var(--nh-paper); box-shadow: none; }
+html[data-game="never-have-i"] .btn.primary:hover:not(:disabled) { background: #3a3f47; filter: none; }
+html[data-game="never-have-i"] .btn.danger { color: var(--danger); border-color: var(--danger); }
+html[data-game="never-have-i"] .btn:is(.small, .tiny) { min-height: 44px; font-size: .95rem; }
+html[data-game="never-have-i"] .big-sub { font-size: .92rem; font-weight: 500; opacity: 1; }
+html[data-game="never-have-i"] :is(.panel, .slot, .chat, .toast, .seg, .turn-banner) { border-radius: 4px; }
+html[data-game="never-have-i"] :is(.name-input, .code-input, .seat-name, .game-select, .chat-input, .pk-input) { border-radius: 4px; border-color: var(--border); }
+html[data-game="never-have-i"] :is(.name-input, .code-input, .seat-name, .game-select, .chat-input, .pk-input):focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(44, 74, 120, .25); }
+html[data-game="never-have-i"] .seg.on { background: var(--nh-board); border-color: var(--nh-board); color: var(--nh-paper); }
+html[data-game="never-have-i"] .switch { background: #c4c8b9; }
+html[data-game="never-have-i"] .toggle input:checked + .switch { background: var(--nh-board); border-color: var(--nh-board); }
+html[data-game="never-have-i"] :is(.sub, .field-label) { font-size: .95rem; text-transform: none; letter-spacing: 0; font-weight: 700; }
+html[data-game="never-have-i"] .seg-main { font-weight: 700; }
+html[data-game="never-have-i"] .toggle-text small { font-size: .9rem; }
+html[data-game="never-have-i"] .tag { background: #d3d7c8; }
+html[data-game="never-have-i"] .room-code { text-shadow: none; font-weight: 400; color: var(--text); }
+html[data-game="never-have-i"] .modal { border: 2px solid var(--nh-board); border-radius: 4px; }
+html[data-game="never-have-i"] .modal-title { color: var(--text); font-size: 1.5rem; }
+html[data-game="never-have-i"] .modal-close { width: 44px; height: 44px; border-radius: 4px; }
+html[data-game="never-have-i"] .backdrop { background: rgba(35, 38, 43, .66); }
+html[data-game="never-have-i"] .turn-banner { background: var(--nh-board); border-color: var(--nh-paper); color: var(--nh-paper); font-weight: 400; }
+html[data-game="never-have-i"] .avatar { background: color-mix(in srgb, var(--av) 55%, #e8eade); }
+html[data-game="never-have-i"] :is(.ink-dot, .slot) { --ink-soft: color-mix(in srgb, var(--ink, #b8261c) 65%, #23262b); }
+html[data-game="never-have-i"] .slot { border-left-color: var(--ink-soft); }
+/* The shell sets chat names in bright seat colours made for a dark table. */
+html[data-game="never-have-i"] .msg-who { color: var(--text) !important; }
+html[data-game="never-have-i"] .confetti i { background: var(--nh-paper) !important; box-shadow: 0 0 0 1px #9aa093; }
+/* Every player already stands in the line-up. */
+html[data-game="never-have-i"] .match > .strip { display: none; }
+
+@media (max-width: 560px) {
+  html[data-game="never-have-i"] .backdrop.sheet .modal { border-radius: 4px 4px 0 0; }
+}
+
+/* ---- start screen ---- */
+html[data-game="never-have-i"] .gamepage .mbar-title h2 { opacity: 0; }
+html[data-game="never-have-i"] .gamepage-top { display: contents; }
+html[data-game="never-have-i"] .gamepage-body > .menu { order: 2; }
+html[data-game="never-have-i"] .gamepage-top > div { order: 3; }
+html[data-game="never-have-i"] .gamepage-body > .panel { order: 4; }
+html[data-game="never-have-i"] .nh-hero { order: 1; flex: none; display: block; border: 2px solid var(--nh-board); }
+html[data-game="never-have-i"] .nh-hero svg { display: block; width: 100%; height: auto; }
+html[data-game="never-have-i"] .nh-h-title { font: 400 31px var(--font-display); fill: var(--nh-paper); text-anchor: middle; }
+html[data-game="never-have-i"] .nh-h-name { font: 400 19px var(--font-display); fill: var(--nh-paper); text-anchor: middle; }
+html[data-game="never-have-i"] .nh-h-stamp { font: 700 28px var(--font); fill: var(--nh-red); text-anchor: middle; letter-spacing: 1px; }
+html[data-game="never-have-i"] .nh-h-ft { font: 500 12px var(--font); fill: #5b6156; }
+
+/* ---- match ---- */
+html[data-game="never-have-i"] .nh {
+  flex: 1; min-height: 0; width: 100%;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(112px, 27%) minmax(0, 1fr) auto;
+}
+html[data-game="never-have-i"] .nh.writing { grid-template-rows: minmax(190px, 40%) minmax(0, 1fr) auto; }
+html[data-game="never-have-i"] .nh-charge {
+  min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 10px;
+  background: var(--nh-board); color: var(--nh-paper); border-top: 1px solid #4a4f57;
+}
+html[data-game="never-have-i"] .nh-charge-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; font-weight: 700; }
+html[data-game="never-have-i"] .nh-reader { min-width: 0; line-height: 1.15; color: #f0c069; overflow-wrap: anywhere; }
+html[data-game="never-have-i"] .nh-penalty { flex: none; padding: 1px 8px; border: 1px solid #8b9084; border-radius: 3px; }
+html[data-game="never-have-i"] .nh-penalty.serious { background: var(--nh-paper); color: #9d1d14; border-color: var(--nh-paper); }
+html[data-game="never-have-i"] .nh-charge-box { flex: 1; min-height: 0; display: flex; align-items: safe center; justify-content: center; }
+html[data-game="never-have-i"] .nh-charge-text { margin: 0; width: 100%; max-width: 30em; text-align: center; text-wrap: balance; font: 400 24px/1.22 var(--font-display); overflow-wrap: break-word; }
+html[data-game="never-have-i"] .nh-charge .pk-cd { flex: none; max-width: none; width: 100%; margin: 0; }
+html[data-game="never-have-i"] .pk-cd-bar { height: 6px; border-radius: 0; background: #4a4f57; }
+html[data-game="never-have-i"] .pk-cd-fill { border-radius: 0; background: var(--nh-paper); }
+html[data-game="never-have-i"] .pk-cd.low .pk-cd-fill { background: #f0c069; }
+html[data-game="never-have-i"] .pk-cd.low .pk-cd-text { color: #f0c069; animation: none; }
+html[data-game="never-have-i"] .pk-cd-text { font-weight: 700; }
+html[data-game="never-have-i"] .pk-entry { flex: none; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; }
+html[data-game="never-have-i"] .pk-input { font-size: 1.05rem; font-weight: 500; padding-right: 58px; }
+html[data-game="never-have-i"] .nh-charge .btn.primary { border-radius: 4px; background: var(--nh-paper); border-color: var(--nh-paper); color: var(--text); }
+
+/* The wall: height lines, then the suspects in one or two rows. */
+html[data-game="never-have-i"] .nh-wall { position: relative; min-height: 0; overflow: hidden; background: var(--bg); }
+html[data-game="never-have-i"] .nh-chart { position: absolute; inset: 0; display: grid; grid-template-rows: repeat(4, 1fr); }
+html[data-game="never-have-i"] .nh-chart span { border-bottom: 2px solid #9aa093; display: flex; align-items: flex-end; padding: 0 5px 1px; font-size: .8rem; color: #60665b; background: linear-gradient(#a9ae9f, #a9ae9f) 0 50% / 100% 1px no-repeat; }
+html[data-game="never-have-i"] .nh-lineup {
+  position: absolute; inset: 6px 0 4px; display: flex; flex-wrap: wrap; justify-content: center; align-content: stretch;
+}
+html[data-game="never-have-i"] .nh-sus {
+  --k: .9;
+  position: relative; flex: none; width: var(--col, 80px); height: calc(100% / var(--rows, 1)); padding: 0 2px; border: 0; background: none; color: var(--text);
+  display: flex; flex-direction: column; align-items: center;
+}
+html[data-game="never-have-i"] .nh-sus.forward { --k: 1.04; z-index: 1; }
+html[data-game="never-have-i"] .nh-sus.free { --k: .82; }
+html[data-game="never-have-i"] .nh-sus:disabled { cursor: default; }
+html[data-game="never-have-i"] .nh-sus:focus-visible { outline-offset: -3px; }
+html[data-game="never-have-i"] .nh-body {
+  position: relative; flex: 1; min-height: 0; width: 100%; display: block;
+  transform: scale(var(--k)); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.3, 1.3, .6, 1);
+}
+html[data-game="never-have-i"] .nh-fig { position: absolute; inset: calc(var(--stoop) * 1%) 0 0; display: block; }
+html[data-game="never-have-i"] .nh-fig svg { display: block; width: 100%; height: 100%; }
+html[data-game="never-have-i"] .nh-sus.free .nh-fig { opacity: .72; }
+html[data-game="never-have-i"] .nh-sus.gone { opacity: .5; }
+html[data-game="never-have-i"] .nh-sus.gone .nh-name { text-decoration: line-through; }
+
+html[data-game="never-have-i"] .nh-name {
+  position: relative; max-width: 100%; min-width: min(100%, 3.4em); padding: 2px 5px; margin-top: -2px;
+  font-size: clamp(10px, min(var(--col, 80px) * .17, (var(--col, 80px) - 14px) / (var(--long, 6) * .5)), var(--nh-name-max)); font-weight: 700; line-height: 1.1; text-align: center; text-wrap: balance;
+  background: var(--nh-paper); border: 1.5px solid var(--nh-board);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+/* Stepped forward: the name goes on a black board. */
+html[data-game="never-have-i"] .nh-sus.board .nh-name { background: var(--nh-board); color: var(--nh-paper); }
+html[data-game="never-have-i"] .nh-sus.board .nh-name:not(.narrow) { font-family: var(--font-display); font-weight: 400; font-size: clamp(12px, min(var(--col, 80px) * .17, (var(--col, 80px) - 14px) / (var(--long, 6) * .62)), var(--nh-name-max)); }
+html[data-game="never-have-i"] .nh-sus.me .nh-name { box-shadow: 0 0 0 2px var(--accent); }
+html[data-game="never-have-i"] .nh-line { flex: none; height: 1.35em; font-size: clamp(12px, calc(var(--col, 80px) * .15), 17px); line-height: 1.35; font-weight: 700; white-space: nowrap; color: #41463f; background: var(--bg); padding: 0 3px; }
+html[data-game="never-have-i"] .dense .nh-sus { padding: 0 1px; }
+html[data-game="never-have-i"] .dense .nh-sus .nh-name { padding: 1px 1px; font: 700 clamp(10px, 41px / (var(--long, 6) * .53), 11.5px)/1.02 var(--font); -webkit-line-clamp: 3; }
+html[data-game="never-have-i"] .dense .nh-line { font-size: 12px; }
+/* The reader carries the clipboard. */
+html[data-game="never-have-i"] .nh-sus.reader .nh-body::after {
+  content: ''; position: absolute; left: calc(50% + var(--fig, 80px) * .2); bottom: 6%; width: calc(var(--fig, 80px) * .28); aspect-ratio: 3 / 4; transform: rotate(8deg);
+  border: 2px solid var(--nh-board); border-top-width: 6px; border-radius: 2px;
+  background: repeating-linear-gradient(var(--nh-paper) 0 4px, #8d9386 4px 5px);
+}
+
+html[data-game="never-have-i"] .nh-stamp {
+  position: absolute; left: 50%; bottom: 7%; z-index: 1; visibility: hidden; padding: .06em .22em 0;
+  font-size: clamp(12px, calc(var(--fig, 80px) * .235), 40px); line-height: 1.1; font-weight: 700; letter-spacing: .02em;
+  color: var(--nh-red); background: var(--nh-paper); border: .13em solid var(--nh-red); transform: translateX(-50%) rotate(-10deg);
+}
+html[data-game="never-have-i"] .nh[data-phase="reveal"] .nh-sus.guilty .nh-stamp { visibility: visible; animation: nh-stamp .2s cubic-bezier(.5, 0, 1, .6) both; }
+html[data-game="never-have-i"] .nh.spotlit .nh-sus.guilty .nh-stamp { animation-duration: .42s; }
+html[data-game="never-have-i"] .nh[data-phase="over"] .nh-sus.guilty .nh-stamp { visibility: visible; }
+@keyframes nh-stamp {
+  from { opacity: 0; transform: translateX(-50%) rotate(-22deg) scale(2.6); }
+  60% { opacity: 1; }
+  to { transform: translateX(-50%) rotate(-10deg) scale(1); }
+}
+html[data-game="never-have-i"] :is(.nh-f-caught, .nh-f-free) { visibility: hidden; }
+html[data-game="never-have-i"] :is([data-face="caught"], [data-face="free"]) .nh-f-calm { visibility: hidden; }
+html[data-game="never-have-i"] [data-face="caught"] .nh-f-caught { visibility: visible; }
+html[data-game="never-have-i"] [data-face="free"] .nh-f-free { visibility: visible; }
+
+html[data-game="never-have-i"] :is(.nh-spot, .nh-flash) { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+html[data-game="never-have-i"] .nh-flash { background: #fff; z-index: 3; }
+html[data-game="never-have-i"] .nh-spot { background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgba(255, 250, 225, .75) 0 calc(var(--r, 80px) - 3px), rgba(24, 27, 32, .8) var(--r, 80px)); transition: opacity .3s; }
+html[data-game="never-have-i"] .nh.spotlit .nh-spot { opacity: 1; }
+html[data-game="never-have-i"] .nh.spotlit .nh-sus:not(.guilty) .nh-line { color: var(--nh-paper); background: none; }
+html[data-game="never-have-i"] .nh.spotlit .nh-sus.guilty .nh-line { background: var(--nh-paper); }
+html[data-game="never-have-i"] .dense .nh-chart span { font-size: 0; }
+
+/* The desk */
+html[data-game="never-have-i"] .nh-desk { display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(8px + env(safe-area-inset-bottom)); background: var(--nh-floor); border-top: 2px solid var(--nh-board); }
+html[data-game="never-have-i"] .nh-verdict { margin: 0; min-height: 74px; padding-top: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.2; text-wrap: balance; }
+html[data-game="never-have-i"] .nh-verdict-main { font-size: 1.15rem; font-weight: 700; }
+html[data-game="never-have-i"] .nh.settled .nh-verdict-main { font-size: 1.22rem; }
+html[data-game="never-have-i"] .nh-verdict-sub { font-size: .95rem; color: #3d423b; }
+html[data-game="never-have-i"] .nh-acts { display: flex; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; }
+html[data-game="never-have-i"] .nh-acts > .btn { flex: 1; min-width: 0; min-height: 56px; padding: 6px 8px; }
+html[data-game="never-have-i"] .nh-acts > .btn.pk-big { flex: 2; line-height: 1.15; }
+html[data-game="never-have-i"] .nh-acts > .nh-have { border-color: var(--nh-red); color: #9d1d14; }
+html[data-game="never-have-i"] .nh-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 640px; margin: 0 auto; }
+html[data-game="never-have-i"] .nh-end { min-height: 44px; padding: 4px 12px; margin-left: auto; border-color: var(--border); background: transparent; }
+html[data-game="never-have-i"] .si-level-name { font-weight: 700; min-width: 4em; }
+
+@media (min-width: 700px) and (min-height: 521px) {
+  html[data-game="never-have-i"] .nh-desk { padding-top: 4px; gap: 10px; }
+  html[data-game="never-have-i"] .nh-verdict-main { font-size: 1.4rem; }
+  html[data-game="never-have-i"] .nh.settled .nh-verdict-main { font-size: 1.6rem; }
+}
+/* Landscape phones: the wall on the left, everything to read and press on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="never-have-i"] .match { background: linear-gradient(var(--nh-board), var(--nh-board)) 0 0 / 100% 60px no-repeat; }
+  html[data-game="never-have-i"] .match > .mbar > .icon-btn { width: 44px; height: 44px; }
+  html[data-game="never-have-i"] .match > .mbar > .mbar-title { grid-column: 2 / 4; max-width: none; }
+  html[data-game="never-have-i"] .match > .stage-wrap { margin-top: 4px; }
+  html[data-game="never-have-i"] :is(.nh, .nh.writing) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  html[data-game="never-have-i"] { --nh-name-max: 15px; }
+  html[data-game="never-have-i"] .pk-entry { flex-direction: row; }
+  html[data-game="never-have-i"] .pk-input { min-height: 46px; padding: 6px 46px 6px 10px; }
+  html[data-game="never-have-i"] .nh-wall { grid-area: 1 / 1 / 3 / 2; }
+  html[data-game="never-have-i"] .nh-charge { grid-area: 1 / 2; padding: 6px 12px; gap: 3px; }
+  html[data-game="never-have-i"] .nh-desk { grid-area: 2 / 2; gap: 4px; padding-right: calc(12px + env(safe-area-inset-right)); padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+  html[data-game="never-have-i"] .nh-verdict { min-height: 44px; padding-top: 3px; }
+  html[data-game="never-have-i"] .nh-acts > .btn { min-height: 48px; padding: 2px 6px; font-size: 1.05rem; }
+  html[data-game="never-have-i"] .gamepage .nh-hero { align-self: center; width: min(100%, 380px); }
+  html[data-game="never-have-i"] .backdrop { padding: 6px; }
+  html[data-game="never-have-i"] .modal { max-height: 100%; }
+  html[data-game="never-have-i"] .modal-head { padding: 4px 6px 2px 16px; }
+  html[data-game="never-have-i"] .modal-foot { padding: 6px 16px; }
+  html[data-game="never-have-i"] .modal.results { width: min(680px, 100%); }
+  html[data-game="never-have-i"] .modal.results .nh-titles { display: flex; }
+  html[data-game="never-have-i"] .modal.results .nh-title { flex: 1; }
+  html[data-game="never-have-i"] .modal.results .nh-title + .nh-title { border-top: 0; border-left: 1px solid #b9bcae; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="never-have-i"] .nh .nh-sus.guilty .nh-stamp { animation: none; }
+}
+
+/* ---- the case file ---- */
+html[data-game="never-have-i"] .modal.results { width: min(560px, 100%); background: #e6d3a3; }
+html[data-game="never-have-i"] .modal.results .modal-foot { border-top-color: #b79f63; }
+html[data-game="never-have-i"] .result-text { font-weight: 700; }
+html[data-game="never-have-i"] .nh-titles { margin: 0 0 10px; display: grid; gap: 0; background: var(--nh-paper); border: 1.5px solid var(--nh-board); }
+html[data-game="never-have-i"] .nh-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 5px 10px; }
+html[data-game="never-have-i"] .nh-title + .nh-title { border-top: 1px solid #b9bcae; }
+html[data-game="never-have-i"] .nh-title dt { grid-area: 1 / 1; font-size: .95rem; line-height: 1.15; color: var(--dim); }
+html[data-game="never-have-i"] .nh-title dd { display: contents; }
+html[data-game="never-have-i"] .nh-title b { grid-area: 2 / 1; font: 400 1.12rem/1.25 var(--font-display); overflow-wrap: anywhere; }
+html[data-game="never-have-i"] .nh-title span { grid-area: 1 / 2 / 3 / 3; font-weight: 700; }
+html[data-game="never-have-i"] .nh-unsolved { margin: 0 0 10px; }
+html[data-game="never-have-i"] .nh-sheets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+html[data-game="never-have-i"] .nh-sheet { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 6px 10px 6px 6px; background: var(--nh-paper); border: 1px solid #a89868; }
+html[data-game="never-have-i"] .nh-mug { width: 48px; height: 50px; overflow: hidden; background: #d9dccf repeating-linear-gradient(#a9ae9f 0 1px, transparent 1px 12px); }
+html[data-game="never-have-i"] .nh-mug svg { display: block; width: 100%; height: 118%; }
+html[data-game="never-have-i"] .nh-sheet-name { font: 400 1.08rem/1.25 var(--font-display); overflow-wrap: anywhere; }
+html[data-game="never-have-i"] .nh-sheet-notes { font-size: .92rem; line-height: 1.25; color: var(--dim); }
+html[data-game="never-have-i"] .nh-sheet-count { text-align: center; line-height: 1; padding: 4px 8px 3px; border: 2px solid #4d5a4f; color: #3a473c; }
+html[data-game="never-have-i"] .nh-sheet-count b { display: block; font-size: 1.1rem; }
+html[data-game="never-have-i"] .nh-sheet.guilty .nh-sheet-count { border-color: var(--nh-red); color: var(--nh-red); transform: rotate(-4deg); }
+html[data-game="never-have-i"] .nh-sheet.guilty .nh-sheet-count b { font-size: 1.5rem; }
+html[data-game="never-have-i"] .nh-sheet-count span { font-size: .85rem; font-weight: 700; }
+html[data-game="never-have-i"] .nh-deeds { grid-column: 1 / -1; }
+html[data-game="never-have-i"] .nh-deeds summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--accent); }
+html[data-game="never-have-i"] .nh-deeds summary::before { content: '+'; width: 1.2em; font-size: 1.2rem; }
+html[data-game="never-have-i"] .nh-deeds[open] summary::before { content: '−'; }
+html[data-game="never-have-i"] .nh-deeds ul { margin: 0 0 6px; padding-left: 1.3em; line-height: 1.35; }
+html[data-game="never-have-i"] .nh-deeds li + li { margin-top: 4px; }
+
+@media (max-width: 400px) {
+  html[data-game="never-have-i"] .match .mbar-title h2 { font-size: .88rem; letter-spacing: -.02em; }
+  html[data-game="never-have-i"] .match .mbar-status { font-size: .82rem; }
+}

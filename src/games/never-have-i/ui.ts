@@ -1,543 +1,368 @@
-import { DrinkCard, drinkText, levelBadge, WhoDrinks } from '../../drink';
-import { seatColor } from '../../party/colors';
-import {
-  avatar,
-  bigButton,
-  buttonRow,
-  injectStyle,
-  note,
-  PartyScreen,
-  promptCard,
-  scoreboard,
-  TextEntry,
-} from '../../party/kit';
+/**
+ * The line-up. Portrait: charge board, wall with the suspects, verdict, buttons. Landscape phones: wall on the left.
+ * Everything is built once and updated in place. The reveal is staged here, on each device, after the engine has
+ * already decided it: flash, stamps one by one, then the verdict and the reader's button.
+ */
+import { drinkText } from '../../drink/drinks';
+import { calm, FitText, LevelControl } from '../../kits/say-it/kit';
+import { bigButton, Countdown, TextEntry } from '../../party/kit';
 import { h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import {
-  computeAwards,
-  type ActivePrompt,
-  type NHAction,
-  type NHPriv,
-  type NHPub,
-  type NHSettings,
-  type NHView,
-} from './engine';
-import { PROMPT_BY_ID } from './prompts';
+import { stoop, suspect } from './art';
+import type { NHAction, NHPriv, NHPub, NHSettings, NHView } from './engine';
+import { sounds } from './sounds';
+import { chargeText, closingLine, count, readerLine, verdictLine } from './text';
 
-const CSS = `
-.nhi .nhi-reader {
-  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--border-soft);
-}
-.nhi .nhi-reader-name { font-family: var(--font-display); font-size: 1.15rem; font-weight: 900; color: var(--text); }
-.nhi .nhi-reader-sub { font-size: .86rem; color: var(--dim); font-weight: 700; }
+const MAX_ROWS = 2;
+const MAX_COL = 190;
 
-.nhi .nhi-lvl-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border-soft);
-}
-.nhi .nhi-lvl-info { display: flex; align-items: center; gap: 8px; font-size: .88rem; font-weight: 700; color: var(--dim); }
-.nhi .nhi-lvl-btns { display: flex; gap: 6px; }
-
-.nhi .nhi-grid-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.nhi .nhi-grid-title { font-size: .92rem; font-weight: 800; color: var(--dim); }
-.nhi .nhi-grid-actions { display: flex; align-items: center; gap: 6px; }
-.nhi .nhi-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%;
-}
-@media (min-width: 560px) {
-  .nhi .nhi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-.nhi .nhi-tile {
-  --ink: var(--accent);
-  display: flex; align-items: center; gap: 10px; text-align: left;
-  min-height: 62px; padding: 10px 12px; border-radius: 18px;
-  background: var(--panel); border: 2px solid var(--border-soft); color: var(--text);
-  transition: transform .08s, border-color .12s, background .12s;
-}
-.nhi .nhi-tile .avatar { --av: var(--ink); }
-.nhi .nhi-tile:active:not(:disabled) { transform: scale(.97); }
-.nhi .nhi-tile.on {
-  border-color: var(--accent);
-  background: rgba(255, 182, 39, .18);
-  box-shadow: 0 0 0 1px var(--accent) inset;
-}
-.nhi .nhi-tile-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.nhi .nhi-tile-name { font-weight: 800; font-size: .96rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nhi .nhi-tile-tag { font-size: .78rem; font-weight: 800; color: var(--dim); }
-.nhi .nhi-tile.on .nhi-tile-tag { color: var(--accent); }
-
-.nhi .nhi-status-wrap { display: flex; flex-direction: column; gap: 8px; }
-.nhi .nhi-status-head { font-size: .88rem; font-weight: 800; color: var(--dim); text-align: center; }
-.nhi .nhi-status-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.nhi .nhi-ans-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px;
-  border-radius: 999px; font-size: .82rem; font-weight: 800;
-  background: rgba(255, 255, 255, .05); border: 1px solid var(--border-soft); color: var(--dim);
-}
-.nhi .nhi-ans-chip.done {
-  background: rgba(61, 220, 132, .16); border-color: rgba(61, 220, 132, .45); color: var(--text);
+interface Suspect {
+  el: HTMLButtonElement;
+  name: HTMLElement;
+  line: HTMLElement;
+  long: number;
 }
 
-.nhi .nhi-locked {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 12px 14px; border-radius: 18px; text-align: center;
-  background: rgba(255, 255, 255, .06); border: 1.5px solid var(--border-soft);
-}
-.nhi .nhi-locked-main { font-weight: 900; font-size: 1.05rem; color: var(--text); }
-
-.nhi .nhi-callout {
-  padding: 12px 14px; border-radius: 20px; text-align: center;
-  display: flex; flex-direction: column; gap: 4px;
-  background: var(--panel); border: 2px solid var(--border-soft);
-}
-.nhi .nhi-callout.only-you {
-  border-color: var(--pink);
-  background: rgba(255, 46, 147, .14);
-}
-.nhi .nhi-callout.nobody {
-  border-color: var(--lvl-1);
-  background: rgba(79, 209, 197, .12);
-}
-.nhi .nhi-callout-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 900; color: var(--text); }
-.nhi .nhi-callout-sub { font-size: .92rem; font-weight: 700; color: var(--text); line-height: 1.35; }
-.nhi .nhi-story { font-size: .88rem; font-weight: 800; color: var(--accent); margin-top: 2px; }
-
-.nhi .nhi-safe-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
-.nhi .nhi-safe-label { font-size: .82rem; font-weight: 800; color: var(--dim); }
-.nhi .nhi-safe-list { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.nhi .nhi-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
-.nhi .nhi-award {
-  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 16px;
-  background: var(--panel); border: 1.5px solid var(--border-soft);
-}
-.nhi .nhi-award-k { font-size: .78rem; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
-.nhi .nhi-award-v { font-weight: 900; font-size: 1rem; color: var(--text); }
-.nhi .nhi-award-sub { font-size: .82rem; color: var(--dim); font-weight: 700; }
-`;
-
-function formatPromptSentence(raw: string): string {
-  const trimmed = raw.trim();
-  if (/^never have i ever\b/i.test(trimmed)) return trimmed;
-  return `Never have I ever ${trimmed}`;
+/** How far this device has got with showing a verdict. */
+interface Reveal {
+  round: number;
+  stamped: Set<Seat>;
+  done: boolean;
 }
 
-function promptText(active: ActivePrompt): string {
-  if (active.customText !== null) return formatPromptSentence(active.customText);
-  if (active.id !== null) {
-    const raw = PROMPT_BY_ID.get(active.id);
-    if (raw) return formatPromptSentence(raw.text);
-  }
-  return 'Never have I ever...';
-}
+/** No staging for people who asked for less motion, nor in a background tab, where it would all play late. */
+const still = (): boolean => calm() || document.hidden;
+
+const setText = (el: HTMLElement, text: string): void => {
+  if (el.textContent !== text) el.textContent = text;
+};
 
 export function createUI(ctx: UICtx<NHAction, NHSettings>): GameUI<NHPub, NHPriv> {
-  injectStyle('never-have-i', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'nhi' });
-  const cardView = new DrinkCard();
-  const whoDrinks = new WhoDrinks();
-  const nameOf = (s: Seat, pub?: NHPub) => pub?.names[s] ?? ctx.players[s]?.name ?? `Player ${s + 1}`;
-  const anyLocalSeat = (): Seat => ctx.localSeats[0] ?? 0;
+  const me: Seat | null = ctx.mode === 'online' ? (ctx.localSeats[0] ?? null) : null;
+  const pass = ctx.mode === 'pass';
+  const realName = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
+  const nameOf = (s: Seat) => (s === me ? 'You' : realName(s));
 
-  let currentReader: Seat = 0;
-  const textEntry = new TextEntry({
+  let view: NHView | null = null;
+  let picked = new Set<Seat>();
+  let chargeKey = '';
+  let reveal: Reveal | null = null;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+
+  // ---- charge board ----
+  const readerEl = h('span', { class: 'nh-reader' });
+  const penaltyEl = h('span', { class: 'nh-penalty' });
+  const countdown = new Countdown();
+  countdown.onLow = () => sounds.tick();
+  const chargeEl = h('p', { class: 'nh-charge-text' });
+  const chargeBox = h('div', { class: 'nh-charge-box' }, chargeEl);
+  const entry = new TextEntry({
     max: 100,
-    placeholder: 'e.g. texted my boss by mistake',
-    submitText: 'Ask it!',
-    onSubmit: (text) => {
-      ctx.sound('flip');
-      ctx.act({ t: 'writePrompt', text }, currentReader);
-    },
+    placeholder: 'cried at an advert',
+    submitText: 'Read it out',
+    onSubmit: (text) => view && ctx.act({ t: 'writePrompt', text }, view.pub.reader),
   });
+  const charge = h('section', { class: 'nh-charge', attrs: { 'aria-label': 'The charge' } }, h('div', { class: 'nh-charge-head' }, readerEl, penaltyEl), chargeBox, entry.el, countdown.el);
+  const fit = new FitText(chargeBox, chargeEl, { min: 15, max: 40 });
 
-  let passSelected = new Set<Seat>();
-  let lastRoundKey = '';
-  let lastRevealKey = '';
-  let lastView: { view: NHView; viewer: Seat | null; canAct: boolean } | null = null;
-
-  scr.countdown.onLow = () => ctx.sound('tick');
-
-  function levelBar(pub: NHPub, allowNudge: boolean): HTMLElement {
-    const down = h('button', {
-      class: 'btn tiny',
-      text: '❄️ Calm down',
-      attrs: { type: 'button' },
-      on: { click: () => ctx.act({ t: 'level', delta: -1 }, anyLocalSeat()) },
-    });
-    down.disabled = !allowNudge || pub.level <= 1;
-
-    const up = h('button', {
-      class: 'btn tiny',
-      text: '🔥 Turn it up',
-      attrs: { type: 'button' },
-      on: { click: () => ctx.act({ t: 'level', delta: 1 }, anyLocalSeat()) },
-    });
-    up.disabled = !allowNudge || pub.level >= pub.maxLevel;
-
-    return h(
-      'div',
-      { class: 'nhi-lvl-bar' },
-      h('div', { class: 'nhi-lvl-info' }, h('span', { text: 'Level:' }), levelBadge(pub.level)),
-      h('div', { class: 'nhi-lvl-btns' }, down, up),
+  // ---- wall ----
+  const suspects: Suspect[] = ctx.players.map((p) => {
+    const name = h('span', { class: 'nh-name', text: nameOf(p.seat) });
+    const line = h('span', { class: 'nh-line' });
+    const el = h(
+      'button',
+      { class: 'nh-sus', attrs: { type: 'button' }, on: { click: () => tapSuspect(p.seat) } },
+      h('span', { class: 'nh-body' }, suspect(p.seat), h('span', { class: 'nh-stamp', text: 'GUILTY', attrs: { 'aria-hidden': 'true' } })),
+      name,
+      line,
     );
-  }
+    el.style.setProperty('--stoop', String(stoop(p.seat)));
+    // The longest word decides how small the name has to be to stay in one piece.
+    const long = Math.max(4, ...nameOf(p.seat).split(/\s+/).map((w) => w.length));
+    el.style.setProperty('--long', String(long));
+    return { el, name, line, long };
+  });
+  const line = h('div', { class: 'nh-lineup', attrs: { role: 'group', 'aria-label': 'The line-up' } }, ...suspects.map((s) => s.el));
+  const spot = h('div', { class: 'nh-spot', attrs: { 'aria-hidden': 'true' } });
+  const flash = h('div', { class: 'nh-flash', attrs: { 'aria-hidden': 'true' } });
+  const wall = h('section', { class: 'nh-wall' }, h('div', { class: 'nh-chart', attrs: { 'aria-hidden': 'true' } }, ...['7 ft', '6 ft', '5 ft', ''].map((t) => h('span', { text: t }))), spot, line, flash);
 
-  function readerBanner(pub: NHPub, sub: string): HTMLElement {
-    const readerName = nameOf(pub.reader, pub);
-    return h(
-      'div',
-      { class: 'nhi-reader' },
-      avatar(readerName, pub.reader, 'md'),
-      h('span', { class: 'nhi-reader-name', text: `Reader: ${readerName}` }),
-      h('span', { class: 'nhi-reader-sub', text: sub }),
-    );
-  }
+  // ---- verdict and buttons ----
+  const verdictMain = h('span', { class: 'nh-verdict-main' });
+  const verdictSub = h('span', { class: 'nh-verdict-sub' });
+  const verdict = h('p', { class: 'nh-verdict', attrs: { 'aria-live': 'polite' } }, verdictMain, verdictSub);
 
-  function renderPassGrid(pub: NHPub, allowAct: boolean): HTMLElement {
-    const live = ctx.players.filter((p) => !pub.gone[p.seat]);
-    const allSelected = live.length > 0 && live.every((p) => passSelected.has(p.seat));
+  const act = (a: NHAction, seat = view?.pub.reader ?? 0) => ctx.act(a, seat);
+  const revealBtn = bigButton('Reveal', () => act({ t: 'passReveal', have: [...picked].sort((a, b) => a - b) }), { variant: 'primary', sub: ' ' });
+  const allBtn = h('button', { class: 'btn nh-all', attrs: { type: 'button' }, on: { click: () => pickAll() } });
+  const guiltyBtn = bigButton('I have', () => (sounds.stepIn(), act({ t: 'answer', have: true }, me ?? 0)), { sub: ' ' });
+  guiltyBtn.classList.add('nh-have');
+  const neverBtn = bigButton('Never', () => (sounds.stepOut(), act({ t: 'answer', have: false }, me ?? 0)), { sub: 'Not guilty' });
+  neverBtn.classList.add('nh-never');
+  const nextBtn = bigButton('Next charge', () => act({ t: 'next' }), { variant: 'primary' });
+  const waterBtn = h('button', { class: 'btn nh-water', attrs: { type: 'button' }, on: { click: () => me !== null && toggleWater(me) } });
+  const drawBtn = h('button', { class: 'btn', text: 'No idea? Draw one instead', attrs: { type: 'button' }, on: { click: () => act({ t: 'draw' }) } });
+  const acts = h('div', { class: 'nh-acts' }, allBtn, revealBtn, guiltyBtn, neverBtn, waterBtn, nextBtn, drawBtn);
 
-    const toggleAll = h('button', {
-      class: 'btn tiny',
-      text: allSelected ? 'Clear all' : 'Everyone',
-      attrs: { type: 'button' },
-      on: {
-        click: () => {
-          if (allSelected) passSelected.clear();
-          else for (const p of live) passSelected.add(p.seat);
-          ctx.sound('click');
-          if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-        },
-      },
-    });
-    toggleAll.disabled = !allowAct;
+  const level = new LevelControl((delta) => ctx.act({ t: 'level', delta }, ctx.localSeats[0]));
+  const endBtn = ctx.requestEnd ? h('button', { class: 'btn nh-end', text: 'End game', attrs: { type: 'button' }, on: { click: ctx.requestEnd } }) : null;
+  const tools = h('div', { class: 'nh-tools' }, level.el, endBtn);
 
-    const tiles = live.map((p) => {
-      const on = passSelected.has(p.seat);
-      const tile = h(
-        'button',
-        {
-          class: `nhi-tile${on ? ' on' : ''}`,
-          attrs: { type: 'button', 'aria-pressed': String(on) },
-          on: {
-            click: () => {
-              if (passSelected.has(p.seat)) passSelected.delete(p.seat);
-              else passSelected.add(p.seat);
-              ctx.sound('chip');
-              if (lastView) render(lastView.view, lastView.viewer, lastView.canAct);
-            },
-          },
-        },
-        avatar(p.name, p.seat, 'md'),
-        h(
-          'span',
-          { class: 'nhi-tile-meta' },
-          h('span', { class: 'nhi-tile-name', text: p.name }),
-          h('span', { class: 'nhi-tile-tag', text: on ? 'I have 🍺' : 'Tap if done' }),
-        ),
-      );
-      tile.style.setProperty('--ink', seatColor(p.seat));
-      tile.disabled = !allowAct;
-      return tile;
-    });
+  const root = h('div', { class: 'nh' }, charge, wall, h('section', { class: 'nh-desk' }, verdict, acts, tools));
+  ctx.mount.replaceChildren(root);
 
-    const countText = passSelected.size === 0 ? 'Nobody tapped yet' : `${passSelected.size} tapped`;
-    return h(
-      'div',
-      { class: 'nhi-grid-wrap' },
-      h(
-        'div',
-        { class: 'nhi-grid-head' },
-        h('span', { class: 'nhi-grid-title', text: `Tap everyone who has done it (${countText}):` }),
-        h('div', { class: 'nhi-grid-actions' }, toggleAll),
-      ),
-      h('div', { class: 'nhi-grid', attrs: { role: 'group', 'aria-label': 'Players who have done it' } }, ...tiles),
-    );
-  }
-
-  function renderOnlineStatus(pub: NHPub): HTMLElement {
-    const live = ctx.players.filter((p) => !pub.gone[p.seat]);
-    const doneCount = live.filter((p) => pub.answered[p.seat]).length;
-    return h(
-      'div',
-      { class: 'nhi-status-wrap' },
-      h('div', { class: 'nhi-status-head', text: `Answered: ${doneCount} / ${live.length}` }),
-      h(
-        'div',
-        { class: 'nhi-status-chips' },
-        ...live.map((p) => {
-          const done = !!pub.answered[p.seat];
-          return h(
-            'span',
-            { class: `nhi-ans-chip${done ? ' done' : ''}` },
-            avatar(p.name, p.seat, 'sm'),
-            h('span', { text: done ? `${p.name} ✓` : p.name }),
-          );
-        }),
-      ),
-    );
-  }
-
-  function renderAwards(pub: NHPub): HTMLElement | null {
-    const awards = computeAwards(pub);
-    const joinNames = (seats: Seat[]) => seats.map((s) => nameOf(s, pub)).join(' & ');
-    const cards: HTMLElement[] = [];
-
-    if (awards.guiltiest) {
-      cards.push(
-        h(
-          'div',
-          { class: 'nhi-award' },
-          h('span', { class: 'nhi-award-k', text: '🏆 Guiltiest' }),
-          h('span', { class: 'nhi-award-v', text: joinNames(awards.guiltiest.seats) }),
-          h('span', { class: 'nhi-award-sub', text: `${awards.guiltiest.count} / ${Math.max(1, pub.roundsCompleted)} rounds` }),
-        ),
-      );
+  // ---- layout: as few rows as keep the suspects big ----
+  const layout = () => {
+    const w = line.clientWidth;
+    const hgt = line.clientHeight;
+    if (!w || !hgt) return;
+    const n = suspects.length;
+    let best = { cols: n, size: 0, rows: 1 };
+    for (let rows = 1; rows <= Math.min(MAX_ROWS, n); rows++) {
+      const cols = Math.ceil(n / rows);
+      const size = Math.min(w / cols, (hgt / rows - 34) * 0.85);
+      if (size > best.size * 1.1) best = { cols, size, rows };
     }
-    if (awards.saint) {
-      cards.push(
-        h(
-          'div',
-          { class: 'nhi-award' },
-          h('span', { class: 'nhi-award-k', text: '😇 Saint' }),
-          h('span', { class: 'nhi-award-v', text: joinNames(awards.saint.seats) }),
-          h('span', { class: 'nhi-award-sub', text: `${awards.saint.count} guilty` }),
-        ),
-      );
-    }
-    if (awards.darkHorse) {
-      const c = awards.darkHorse.count;
-      cards.push(
-        h(
-          'div',
-          { class: 'nhi-award' },
-          h('span', { class: 'nhi-award-k', text: '🦄 Dark Horse' }),
-          h('span', { class: 'nhi-award-v', text: joinNames(awards.darkHorse.seats) }),
-          h('span', { class: 'nhi-award-sub', text: `${c} "Only you!"${c === 1 ? '' : 's'}` }),
-        ),
-      );
-    }
-    return cards.length ? h('div', { class: 'nhi-awards' }, ...cards) : null;
+    const col = Math.min(MAX_COL, Math.floor(w / best.cols));
+    line.style.setProperty('--cols', String(best.cols));
+    line.style.setProperty('--rows', String(best.rows));
+    line.style.setProperty('--col', `${col}px`);
+    line.style.setProperty('--fig', `${Math.round(Math.min(col, (hgt / best.rows - 50) / 1.24))}px`);
+    root.classList.toggle('dense', col < 62);
+    // Typewriter letters are wide: a long name keeps the narrow ones on its board.
+    for (const s of suspects) s.name.classList.toggle('narrow', (col - 14) / (s.long * 0.62) < 12);
+    aimSpot();
+    if (view) paintSuspects(view);
+  };
+  const ro = new ResizeObserver(layout);
+  ro.observe(line);
+
+  function aimSpot(): void {
+    const lone = view?.pub.revealKind === 'onlyYou' ? view.pub.drinkers[0]?.seat : undefined;
+    if (lone === undefined) return;
+    const el = suspects[lone]!.el;
+    const body = el.firstElementChild as HTMLElement;
+    // The drawing keeps its shape (100 x 124) and stands at the bottom of its box.
+    const fig = Math.min(body.offsetWidth, body.offsetHeight / 1.24);
+    spot.style.setProperty('--x', `${Math.round(line.offsetLeft + el.offsetLeft + el.offsetWidth / 2)}px`);
+    spot.style.setProperty('--y', `${Math.round(line.offsetTop + el.offsetTop + body.offsetHeight - fig * 0.45)}px`);
+    spot.style.setProperty('--r', `${Math.round(fig * 0.95)}px`);
   }
 
-  function render(view: NHView, viewer: Seat | null, canAct: boolean): void {
-    const { pub, priv } = view;
-    currentReader = pub.reader;
-    const readerName = nameOf(pub.reader, pub);
-    const roundText = pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-    const isReader = ctx.localSeats.includes(pub.reader);
-    const allowNudge = ctx.localSeats.length > 0;
-    const endBtn =
-      pub.rounds === 'endless' && ctx.requestEnd
-        ? bigButton('End game', ctx.requestEnd, { variant: 'ghost' })
-        : null;
+  // ---- taps ----
+  function tapSuspect(seat: Seat): void {
+    if (!view) return;
+    if (view.pub.phase === 'reveal') return toggleWater(seat);
+    if (!picked.delete(seat)) {
+      picked.add(seat);
+      sounds.stepIn();
+    } else sounds.stepOut();
+    render(view);
+  }
 
-    if (pub.phase === 'over') {
-      scr.countdown.sync(null, 0);
-      scr.setHeader('Game over', 'Finished');
-      const awards = computeAwards(pub);
-      const joinNames = (seats: Seat[]) => seats.map((s) => nameOf(s, pub)).join(' & ');
-      const headline = awards.guiltiest
-        ? `Guiltiest: ${joinNames(awards.guiltiest.seats)} (${awards.guiltiest.count} / ${Math.max(1, pub.roundsCompleted)})`
-        : 'All saints! Nobody confessed!';
-      scr.setPrompt(promptCard('Never Have I Ever', headline, { sub: `${pub.roundsCompleted} rounds played`, tone: 'good' }));
-      scr.setBody(
-        renderAwards(pub),
-        scoreboard(ctx.players, pub.guilty, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }),
+  function pickAll(): void {
+    if (!view) return;
+    const here = ctx.players.map((p) => p.seat).filter((s) => !view!.pub.gone[s]);
+    picked = here.every((s) => picked.has(s)) ? new Set() : new Set(here);
+    if (picked.size) sounds.stepIn();
+    else sounds.stepOut();
+    render(view);
+  }
+
+  function toggleWater(seat: Seat): void {
+    if (!view) return;
+    const on = !view.pub.wet[seat];
+    if (on) sounds.water();
+    ctx.act({ t: 'water', on }, seat);
+  }
+
+  // ---- the reveal ----
+  function stopReveal(): void {
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+    reveal = null;
+  }
+
+  function startReveal(p: NHPub): void {
+    stopReveal();
+    const guilty = p.answers!.flatMap((a, i) => (a ? [i] : []));
+    const r: Reveal = { round: p.round, stamped: new Set(), done: false };
+    reveal = r;
+    const at = (ms: number, f: () => void) =>
+      timers.push(
+        setTimeout(() => {
+          f();
+          if (view) render(view);
+        }, ms),
       );
-      scr.setFooter();
+    sounds.shutter();
+    if (still()) {
+      r.stamped = new Set(guilty);
+      r.done = true;
+      if (guilty.length) sounds.stamp();
       return;
     }
-
-    // Sync online answer countdown
-    if (pub.phase === 'answer' && pub.mode === 'online' && pub.timer !== null && pub.timerLimitMs > 0) {
-      scr.countdown.sync(pub.timer, pub.timerLimitMs);
-    } else {
-      scr.countdown.sync(null, 0);
-    }
-
-    if (pub.phase === 'write') {
-      const writeKey = `write:${pub.round}:${pub.reader}`;
-      if (writeKey !== lastRoundKey) {
-        lastRoundKey = writeKey;
-        passSelected.clear();
-        textEntry.clear();
-        ctx.sound('turn');
-      }
-      textEntry.setDisabled(!isReader);
-      scr.setHeader(roundText, 'Write your own');
-      scr.setPrompt(
-        readerBanner(pub, 'Bonus round!'),
-        promptCard('Write your own', 'Never have I ever ...', {
-          sub: isReader ? `${readerName}, type a prompt for the table (max 100 chars).` : `${readerName} is writing a custom prompt…`,
-          tone: 'secret',
-        }),
-      );
-      scr.setBody(
-        isReader ? textEntry.el : note(`Waiting for ${readerName} to write a prompt…`, { pulse: true }),
-        levelBar(pub, allowNudge),
-      );
-      scr.setFooter(endBtn);
+    flash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    if (guilty.length === 1) {
+      at(550, () => (root.classList.add('spotlit'), sounds.spotlight()));
+      at(1500, () => (r.stamped.add(guilty[0]!), sounds.slowStamp()));
+      at(2200, () => (r.done = true));
       return;
     }
-
-    const active = pub.prompt!;
-    const cardKey = `${pub.round}:${active.id ?? 'custom'}:${active.customText ?? ''}`;
-    if (cardKey !== lastRoundKey) {
-      lastRoundKey = cardKey;
-      passSelected.clear();
-      ctx.sound('deal');
-    }
-
-    const labelParts = ['Never have I ever'];
-    if (active.spicy) labelParts.push('🔥 Spicy');
-    if (active.customText !== null) labelParts.push('✍️ Custom');
-
-    cardView.set({
-      id: cardKey,
-      level: active.level,
-      label: labelParts.join(' · '),
-      text: promptText(active),
-      drink: active.drink,
+    const step = Math.min(360, 2400 / Math.max(1, guilty.length));
+    guilty.forEach((seat, i) => at(600 + i * step, () => (r.stamped.add(seat), sounds.stamp())));
+    at(guilty.length ? 900 + (guilty.length - 1) * step : 700, () => {
+      r.done = true;
+      if (!guilty.length) sounds.release();
     });
+  }
 
-    if (pub.phase === 'answer') {
-      scr.setHeader(roundText, 'Answer');
-      scr.setPrompt(readerBanner(pub, 'Read aloud'));
+  // ---- drawing ----
+  /** What a suspect looks like: how they stand, their face, the line under the name, and what a tap does. */
+  function pose(seat: Seat, v: NHView): { cls: string; face: string; line: string; tap?: string } {
+    const p = v.pub;
+    const dense = root.classList.contains('dense');
+    if (p.gone[seat]) return { cls: 'gone', face: 'calm', line: 'left' };
+    const n = p.guilty[seat] ?? 0;
+    const record = n === 0 ? 'clean' : dense ? `×${n}` : `guilty ×${n}`;
 
-      if (pub.mode === 'pass') {
-        scr.setBody(cardView.el, renderPassGrid(pub, isReader), levelBar(pub, allowNudge));
-        scr.setFooter(
-          isReader
-            ? bigButton('Reveal! 👀', () => {
-                ctx.sound('flip');
-                ctx.act({ t: 'passReveal', have: [...passSelected].sort((a, b) => a - b) }, pub.reader);
-              }, { variant: 'primary' })
-            : null,
-          endBtn,
-        );
-        return;
+    if (p.phase === 'over') return { cls: n ? 'guilty' : 'free', face: n ? 'caught' : 'free', line: n ? record : dense ? 'clean' : 'clean record' };
+    if (p.phase === 'write') return { cls: seat === p.reader ? 'forward' : '', face: 'calm', line: seat === p.reader ? (dense ? 'writes' : 'writing…') : record };
+
+    if (p.phase === 'answer') {
+      if (pass) {
+        const on = picked.has(seat);
+        return { cls: on ? 'forward board' : '', face: on ? 'caught' : 'calm', line: on ? 'I have' : record, tap: on ? `${nameOf(seat)}: has done it. Tap to step back` : `${nameOf(seat)}: tap if they have done it` };
       }
-
-      // Online answer phase
-      const mySeat = viewer;
-      const myDone = mySeat !== null && !!pub.answered[mySeat];
-      const myChoice = priv?.myAnswer ?? null;
-      const lockedBox = myDone
-        ? h(
-            'div',
-            { class: 'nhi-locked' },
-            h('span', {
-              class: 'nhi-locked-main',
-              text: myChoice === true ? 'You locked in: I have 🍺' : myChoice === false ? 'You locked in: Never 😇' : 'Answer locked in ✓',
-            }),
-            h('span', { class: 'dim', text: 'Waiting for everyone else…' }),
-          )
-        : null;
-
-      scr.setBody(cardView.el, renderOnlineStatus(pub), lockedBox, levelBar(pub, allowNudge));
-
-      if (canAct && mySeat !== null && !myDone) {
-        scr.setFooter(
-          buttonRow(
-            bigButton('I have 🍺', () => (ctx.sound('chip'), ctx.act({ t: 'answer', have: true }, mySeat)), {
-              variant: 'danger',
-              sub: drinkText(active.drink),
-            }),
-            bigButton('Never 😇', () => (ctx.sound('click'), ctx.act({ t: 'answer', have: false }, mySeat)), {
-              variant: 'good',
-              sub: 'Safe!',
-            }),
-          ),
-          endBtn,
-        );
-      } else {
-        scr.setFooter(myDone ? endBtn : note('Waiting for players to answer…', { pulse: true }), myDone ? null : endBtn);
-      }
-      return;
+      // Online: who has answered is public, what they said is not. Only my own answer moves my own figure.
+      const mine = seat === me && v.priv?.myAnswer === true && !p.silent[seat];
+      const state = p.silent[seat] ? 'skipped' : p.answered[seat] ? (dense ? '✓' : '✓ answered') : dense ? '…' : 'thinking…';
+      return { cls: `${mine ? 'forward' : ''}${p.answered[seat] ? ' answered' : ''}`, face: 'calm', line: state };
     }
 
-    // phase === 'reveal'
-    const revealKey = `reveal:${pub.round}`;
-    if (revealKey !== lastRevealKey) {
-      lastRevealKey = revealKey;
-      ctx.sound(pub.revealKind === 'onlyYou' ? 'chips' : pub.revealKind === 'nobody' ? 'miss' : 'claim');
-    }
+    const r = reveal!;
+    const drinks = p.drinkers.find((d) => d.seat === seat);
+    const amount = drinks ? (p.wet[seat] ? '💧 water' : drinkText(drinks.drink)) : '';
+    const tap = r.done && drinks && (pass || seat === me) ? `${nameOf(seat)}: ${amount}. Tap for ${p.wet[seat] ? drinkText(drinks.drink) : 'water instead'}` : undefined;
+    if (r.stamped.has(seat)) return { cls: 'forward board guilty', face: 'caught', line: r.done ? amount : '', tap };
+    if (!r.done) return { cls: pass && p.answers![seat] ? 'forward board' : '', face: 'calm', line: '' };
+    if (drinks) return { cls: 'forward', face: 'calm', line: amount, tap };
+    return { cls: 'free', face: 'free', line: p.silent[seat] ? (dense ? 'silent' : 'no answer') : dense ? 'free' : 'walks free' };
+  }
 
-    scr.setHeader(roundText, 'Reveal');
-    scr.setPrompt(readerBanner(pub, pub.revealKind === 'onlyYou' ? 'Story time!' : 'Drinks up!'));
-
-    let callout: HTMLElement;
-    if (pub.revealKind === 'onlyYou') {
-      const only = pub.drinkers[0]!;
-      const onlyName = nameOf(only.seat, pub);
-      callout = h(
-        'div',
-        { class: 'nhi-callout only-you' },
-        h('div', { class: 'nhi-callout-title', text: `🎯 Only you, ${onlyName}!` }),
-        h('div', { class: 'nhi-callout-sub', text: `${onlyName} drinks double (${drinkText(only.drink)})!` }),
-        h('div', { class: 'nhi-story', text: '💬 Story time! The group may ask one follow-up question.' }),
-      );
-    } else if (pub.revealKind === 'nobody') {
-      const d = pub.drinkers[0]!;
-      callout = h(
-        'div',
-        { class: 'nhi-callout nobody' },
-        h('div', { class: 'nhi-callout-title', text: '😇 Nobody has!' }),
-        h('div', { class: 'nhi-callout-sub', text: `Reader ${readerName} takes ${drinkText(d.drink)}!` }),
-      );
-    } else {
-      callout = h(
-        'div',
-        { class: 'nhi-callout' },
-        h('div', { class: 'nhi-callout-title', text: `🍺 ${pub.drinkers.length} guilty!` }),
-        h('div', { class: 'nhi-callout-sub', text: `Everyone who has done it takes ${drinkText(active.drink)}.` }),
-      );
-    }
-
-    const isLastRound = pub.rounds !== 'endless' && pub.round >= pub.rounds;
-    whoDrinks.set({
-      key: revealKey,
-      drinkers: pub.drinkers.map((d) => ({ seat: d.seat, name: nameOf(d.seat, pub), drink: d.drink })),
-      confirmLabel: isLastRound ? 'Cheers 🍻 · Finish' : 'Cheers 🍻 · Next round',
-      disabled: !isReader,
-      onConfirm: (water) => {
-        ctx.sound('chips');
-        ctx.act({ t: 'next', water }, pub.reader);
-      },
+  function paintSuspects(v: NHView): void {
+    suspects.forEach((s, seat) => {
+      const q = pose(seat, v);
+      const reads = seat === v.pub.reader && v.pub.phase !== 'over';
+      const cls = `nh-sus ${q.cls}${reads ? ' reader' : ''}${seat === me ? ' me' : ''}`;
+      if (s.el.className !== cls) s.el.className = cls;
+      s.el.dataset.face = q.face;
+      setText(s.line, q.line);
+      s.el.disabled = !q.tap;
+      s.el.setAttribute('aria-label', q.tap ?? [realName(seat), q.cls.includes('guilty') && v.pub.phase === 'reveal' ? 'guilty' : '', q.line, reads ? 'reader' : ''].filter(Boolean).join(', '));
+      if (q.tap && v.pub.phase === 'answer') s.el.setAttribute('aria-pressed', String(picked.has(seat)));
+      else s.el.removeAttribute('aria-pressed');
     });
+  }
 
-    const safePlayers = ctx.players.filter((p) => !pub.gone[p.seat] && pub.answers?.[p.seat] === false);
-    const safeBlock = safePlayers.length
-      ? h(
-          'div',
-          { class: 'nhi-safe-wrap' },
-          h('span', { class: 'nhi-safe-label', text: '😇 Safe this round:' }),
-          h(
-            'div',
-            { class: 'nhi-safe-list' },
-            ...safePlayers.map((p) => h('span', { class: 'nhi-ans-chip' }, avatar(p.name, p.seat, 'sm'), h('span', { text: p.name }))),
-          ),
-        )
-      : null;
+  function verdictFor(v: NHView): [string, string] {
+    const p = v.pub;
+    const here = ctx.players.filter((x) => !p.gone[x.seat]);
+    switch (p.phase) {
+      case 'write':
+        return p.reader === me || pass ? [`${p.reader === me ? 'Finish' : `${nameOf(p.reader)}, finish`} the sentence.`, 'Pick something somebody here has surely done.'] : [`Waiting for ${nameOf(p.reader)} to write…`, ''];
+      case 'answer': {
+        if (pass) return ['Done it? Tap your name.', ''];
+        const left = here.filter((x) => !p.answered[x.seat]);
+        const answered = `${here.length - left.length} of ${here.length} answered`;
+        if (me === null) return [answered, ''];
+        if (!p.answered[me]) return ['Have you done it?', left.length === 1 ? 'Everybody is waiting for you.' : `Your answer stays secret until the reveal. ${answered}.`];
+        const said = p.silent[me] ? 'The host skipped you this time.' : v.priv?.myAnswer ? 'You said: I have.' : 'You said: never.';
+        return [said, left.length === 1 ? `Waiting for ${nameOf(left[0]!.seat)}…` : `${answered}.`];
+      }
+      case 'reveal': {
+        if (!reveal!.done) return ['And the guilty are…', ''];
+        const hint = pass ? 'Not drinking? Tap your name for water.' : p.reader === me ? '' : `${nameOf(p.reader)} calls the next charge.`;
+        return [verdictLine(p, nameOf, me), hint];
+      }
+      case 'over':
+        return [closingLine(p), ''];
+    }
+  }
 
-    scr.setBody(cardView.el, callout, whoDrinks.el, safeBlock, levelBar(pub, allowNudge));
-    scr.setFooter(
-      isReader ? endBtn : note(`Waiting for ${readerName} to tap Cheers…`, { pulse: true }),
-      isReader ? null : endBtn,
-    );
+  function render(v: NHView): void {
+    const p = v.pub;
+    const mine = pass || p.reader === me;
+
+    // A new charge (or a rematch): clear the desk.
+    const key = `${p.phase === 'write' || p.phase === 'over' ? p.phase : 'charge'}:${p.round}:${p.prompt?.id ?? p.prompt?.customText ?? ''}`;
+    if (key !== chargeKey) {
+      const first = chargeKey === '';
+      chargeKey = key;
+      picked = new Set();
+      entry.clear();
+      setText(chargeEl, p.phase === 'over' ? 'Case closed' : p.phase === 'write' ? 'Never have I ever …' : chargeText(p.prompt));
+      root.dataset.phase = p.phase;
+      root.classList.toggle('writing', p.phase === 'write' && mine);
+      fit.fit();
+      if (!still()) chargeBox.animate([{ transform: 'translateY(-14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+      if (p.phase === 'over') sounds.file();
+      else if (!first) sounds.type();
+    }
+    root.dataset.phase = p.phase;
+
+    if (p.phase !== 'reveal') stopReveal();
+    else if (reveal?.round !== p.round) startReveal(p);
+    const done = !!reveal?.done;
+    root.classList.toggle('spotlit', p.phase === 'reveal' && p.revealKind === 'onlyYou' && (done || root.classList.contains('spotlit')));
+    root.classList.toggle('settled', done);
+
+    setText(readerEl, p.phase === 'over' ? '' : readerLine(p, nameOf, me, done));
+    const serious = !!p.prompt?.spicy;
+    setText(penaltyEl, p.prompt ? `${serious ? 'Serious: ' : ''}${drinkText(p.prompt.drink)}` : '');
+    penaltyEl.hidden = !p.prompt;
+    penaltyEl.classList.toggle('serious', serious);
+    countdown.sync(p.timer, p.timerLimitMs);
+
+    paintSuspects(v);
+    aimSpot();
+    const [main, sub] = verdictFor(v);
+    setText(verdictMain, main.replace(/(\d) (sips?)/g, '$1\u00a0$2'));
+    setText(verdictSub, sub);
+
+    // Buttons: only the ones that do something now.
+    const answering = p.phase === 'answer';
+    entry.el.hidden = drawBtn.hidden = !(p.phase === 'write' && mine);
+    allBtn.hidden = revealBtn.hidden = !(answering && pass);
+    guiltyBtn.hidden = neverBtn.hidden = !(answering && me !== null && !p.gone[me] && !p.answered[me]);
+    const iDrink = done && me !== null && p.drinkers.some((d) => d.seat === me);
+    waterBtn.hidden = !iDrink;
+    nextBtn.hidden = !(done && mine);
+    acts.hidden = [...acts.children].every((b) => (b as HTMLElement).hidden);
+    if (answering && pass) {
+      setText(revealBtn.lastElementChild as HTMLElement, picked.size ? `${count(picked.size, 'player')} stepped forward` : 'Nobody stepped forward');
+      setText(allBtn, picked.size && picked.size === ctx.players.length - p.gone.filter(Boolean).length ? 'Clear all' : 'Everyone');
+    }
+    if (p.prompt) setText(guiltyBtn.lastElementChild as HTMLElement, `Guilty: ${drinkText(p.prompt.drink)}`);
+    if (iDrink) setText(waterBtn, p.wet[me!] ? `Back to ${drinkText(p.drinkers.find((d) => d.seat === me)!.drink)}` : '💧 Water instead');
+    setText(nextBtn.firstElementChild as HTMLElement, p.rounds !== 'endless' && p.round >= p.rounds ? 'Close the case' : 'Next charge');
+
+    tools.hidden = p.phase === 'over';
+    level.set(p.level, p.maxLevel, ctx.localSeats.length > 0);
+    level.el.hidden = p.maxLevel === 1 || ctx.localSeats.length === 0;
   }
 
   return {
-    update(view, viewer, canAct) {
-      lastView = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(v) {
+      view = v;
+      render(v);
     },
     destroy() {
-      whoDrinks.el.remove();
-      textEntry.el.remove();
-      scr.destroy();
+      stopReveal();
+      ro.disconnect();
+      fit.destroy();
+      countdown.destroy();
+      root.remove();
     },
   };
 }

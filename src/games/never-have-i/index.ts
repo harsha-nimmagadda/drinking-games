@@ -1,3 +1,7 @@
+import '@fontsource/archivo-narrow/latin-500.css';
+import '@fontsource/archivo-narrow/latin-700.css';
+import '@fontsource/special-elite/latin-400.css';
+import './theme.css';
 import { parseRules } from '../../drink/night';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
@@ -15,6 +19,8 @@ import {
   type TimerOpt,
 } from './engine';
 import meta from './meta';
+import { renderHero } from './art';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const game: GameDef<NHState, NHAction, NHPub, NHPriv, NHSettings> = {
@@ -63,6 +69,8 @@ const game: GameDef<NHState, NHAction, NHPub, NHPriv, NHSettings> = {
   },
   engine,
   createUI,
+  renderHero,
+  renderResults,
 };
 
 export default game;

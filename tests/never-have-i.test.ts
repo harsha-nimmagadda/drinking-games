@@ -3,6 +3,7 @@ import { drinkUnits, scaleDrink, TAGS, TOKENS, type Level, type NightRules, type
 import game from '../src/games/never-have-i';
 import {
   apply,
+  computeAwards,
   init,
   leave,
   parseAction,
@@ -11,6 +12,7 @@ import {
   privateView,
   publicView,
   scheduledLevel,
+  skip,
   summary,
   tick,
   WRITE_EVERY,
@@ -19,6 +21,7 @@ import {
   type NHState,
 } from '../src/games/never-have-i/engine';
 import { ALL_PROMPTS, CHILL_PROMPTS, DIRTY_PROMPTS, PROMPT_BY_ID, ROWDY_PROMPTS, WASTED_PROMPTS } from '../src/games/never-have-i/prompts';
+import { chargeText, closingLine, readerLine, unsolvedLine, verdictLine } from '../src/games/never-have-i/text';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
@@ -272,10 +275,12 @@ describe('never-have-i engine rules', () => {
     expect(s.phase).toBe('over');
     const sum = summary(publicView(s));
     expect(sum.scores).toEqual([9, 8, 1]);
-    expect(sum.outcome?.winners).toEqual([0]);
-    expect(sum.outcome?.text).toContain('Guiltiest: Alex (9 / 10)');
-    expect(sum.outcome?.text).toContain('Saint: Jo (1)');
-    expect(sum.outcome?.text).toContain('Dark Horse: Alex & Jo (1)');
+    expect(sum.outcome).toEqual({ winners: [], title: 'Case closed', text: 'All 10 charges heard.' }); // nobody "wins"
+    expect(computeAwards(publicView(s))).toEqual({
+      guiltiest: { seats: [0], count: 9 },
+      saint: { seats: [2], count: 1 },
+      darkHorse: { seats: [0, 2], count: 1 },
+    });
   });
 
   it('respects level and nope tags over 200 seeds with random rules', () => {
@@ -428,6 +433,155 @@ describe('never-have-i engine rules', () => {
     for (let i = 1; i < 16; i++) s = must(s, i, { t: 'answer', have: true });
     expect(s.phase).toBe('reveal');
     expect(jsonSize(publicView(s))).toBeLessThanOrEqual(24 * 1024);
+  });
+});
+
+describe('never-have-i polish fixes', () => {
+  const nameOf = (i: number) => `P${i}`;
+  const reveal = (s: NHState, have: number[]) => must(s, s.reader, { t: 'passReveal', have });
+  const nextCharge = (s: NHState) => {
+    const n = must(s, s.reader, { t: 'next' });
+    return n.phase === 'write' ? must(n, n.reader, { t: 'draw' }) : n;
+  };
+
+  it('says "drinks" beside the reader only when the reader drinks', () => {
+    const s = init(players(3), mkSettings(), 7, T0, 'pass');
+    const { reader } = s;
+    const other = (reader + 1) % 3;
+    const line = (have: number[], me: number | null = null) => readerLine(publicView(reveal(s, have)), nameOf, me);
+    expect(line([other])).toBe(`P${reader} read this and is safe`);
+    expect(line([other, reader])).toBe(`P${reader} read this and drinks`);
+    expect(line([])).toBe(`P${reader} read this and drinks`);
+    expect(line([other], reader)).toBe('You read this and are safe');
+    // While the stamps are still landing it must not give the verdict away.
+    expect(readerLine(publicView(reveal(s, [reader])), nameOf, null, false)).toBe(`P${reader} reads this out`);
+  });
+
+  it('does not repeat the opening words a writer typed', () => {
+    const custom = (customText: string) => chargeText({ id: null, customText, level: 1, drink: { k: 'sip', n: 1 }, spicy: false });
+    expect(custom('cried at an advert')).toBe('Never have I ever cried at an advert');
+    expect(custom('never have i ever… cried at an advert')).toBe('Never have I ever cried at an advert');
+  });
+
+  it('explains the drinks of a match where nobody owned up', () => {
+    let s = init(players(3), mkSettings({ rounds: 10 }), 7, T0, 'pass');
+    const first = s.reader;
+    s = reveal(s, []);
+    expect(verdictLine(publicView(s), nameOf, null)).toBe(`Nobody owned up. P${first} read it, so P${first} drinks 1 sip.`);
+    for (let i = 0; i < 9; i++) s = reveal(nextCharge(s), []);
+    s = must(s, s.reader, { t: 'next' });
+    const pub = publicView(s);
+    expect(pub.phase).toBe('over');
+    expect(pub.unsolved).toBe(10);
+    expect(pub.covered.reduce((a, b) => a + b, 0)).toBe(10);
+    expect(pub.covered).toEqual(pub.drinks); // every drink is accounted for
+    expect(closingLine(pub)).toContain('Nobody owned up to anything!');
+    expect(unsolvedLine(pub)).toContain('the reader drinks');
+  });
+
+  it('endless recycles the deck, oldest first, and never runs out', () => {
+    let s = init(players(3), mkSettings({ rounds: 'endless', ramp: false }, { level: 1 }), 3, T0, 'pass');
+    const deck = ALL_PROMPTS.filter((p) => p.level === 1).length;
+    const seenAt = new Map<string, number>();
+    let gap = Infinity;
+    for (let i = 0; i < deck * 3; i++) {
+      const id = s.prompt!.id!;
+      if (seenAt.has(id)) gap = Math.min(gap, i - seenAt.get(id)!);
+      seenAt.set(id, i);
+      s = nextCharge(reveal(s, [0]));
+      expect(s.phase).toBe('answer');
+    }
+    expect(seenAt.size).toBe(deck);
+    expect(gap).toBeGreaterThan(deck / 3);
+    expect(s.log.length).toBeLessThanOrEqual(60);
+  });
+
+  it('host skip moves on from an idle player in every phase, and nobody drinks for it', () => {
+    // Answering, without a timer.
+    let s = init(players(3), mkSettings({ answerTimer: 0 }), 5, T0, 'online');
+    s = must(s, 0, { t: 'answer', have: true });
+    s = must(s, 1, { t: 'answer', have: true });
+    s = skip(s, 2, T0)!;
+    expect(s.phase).toBe('reveal');
+    expect(s.silent).toEqual([false, false, true]);
+    expect(s.silences).toEqual([0, 0, 1]);
+    // The verdict, with an idle reader.
+    const { reader } = s;
+    expect(skip(s, (reader + 1) % 3, T0)).toBeNull();
+    s = skip(s, reader, T0)!;
+    expect(s.round).toBe(2);
+    expect(s.drinks).toEqual([0, 0, 0]);
+    expect(s.waters).toEqual([0, 0, 0]);
+    // Writing.
+    let w: NHState = { ...s, phase: 'write', prompt: null };
+    const writer = w.reader;
+    w = skip(w, writer, T0)!;
+    expect(w.phase).toBe('write');
+    expect(w.reader).toBe((writer + 1) % 3);
+    // Everybody the game waits for can be skipped.
+    for (const st of [s, w]) for (const seat of summary(publicView(st)).toAct) expect(skip(st, seat, T0)).not.toBeNull();
+  });
+
+  it('never makes a Saint of somebody who left or never answered', () => {
+    const base = { guilty: [3, 0, 2, 1], onlyYou: [0, 0, 0, 0], roundsCompleted: 6, silences: [0, 0, 0, 0], gone: [false, false, false, false] };
+    expect(computeAwards(base).saint?.seats).toEqual([1]);
+    expect(computeAwards({ ...base, gone: [false, true, false, false] }).saint).toEqual({ seats: [3], count: 1 });
+    expect(computeAwards({ ...base, silences: [0, 5, 0, 0] }).saint).toEqual({ seats: [3], count: 1 });
+    expect(computeAwards({ ...base, gone: [false, true, true, true] }).saint).toBeNull();
+  });
+
+  it('never publishes answers when the match ends before the reveal', () => {
+    const s = must(init(players(3), mkSettings(), 5, T0, 'online'), 1, { t: 'answer', have: true });
+    const before = publicView(must(init(players(3), mkSettings(), 5, T0, 'online'), 1, { t: 'answer', have: false }));
+    expect(publicView(s)).toEqual(before); // yes and no look the same from outside
+    const ended = must(s, 0, { t: 'end' });
+    expect(publicView(ended).answers).toBeNull();
+    expect(ended.answers).toEqual([null, null, null]);
+    expect(privateView(ended, 1)).toBeNull();
+    expect(JSON.stringify(publicView(ended))).not.toContain('true');
+  });
+
+  it('counts water, lets drinkers choose it themselves, and holds the score back during the reveal', () => {
+    let s = reveal(init(players(3), mkSettings(), 7, T0, 'pass'), [0, 1]);
+    expect(summary(publicView(s)).scores).toEqual([0, 0, 0]);
+    expect(apply(s, 2, { t: 'water', on: true }, T0)).toBeNull(); // not drinking
+    s = must(s, 1, { t: 'water', on: true });
+    s = must(s, s.reader, { t: 'next' });
+    const sum = summary(publicView(s));
+    expect(sum.scores).toEqual([1, 1, 0]);
+    expect(sum.drinks![0]).toBeGreaterThan(0);
+    expect(sum.drinks![1]).toBe(0);
+    expect(sum.counts).toEqual({ shots: [0, 0, 0], finishes: [0, 0, 0], waters: [0, 1, 0] });
+    expect(sum.status).toBe('Charge 2/20 · last: 2 guilty');
+  });
+
+  it('only a writer has a turn of their own, and may draw a charge instead', () => {
+    let s = init(players(2), mkSettings(), 7, T0, 'pass');
+    for (let i = 1; i < WRITE_EVERY; i++) {
+      expect(summary(publicView(s)).quiet).toBe(true);
+      s = must(reveal(s, [0]), s.reader, { t: 'next' });
+    }
+    expect(s.phase).toBe('write');
+    expect(summary(publicView(s)).quiet).toBe(false);
+    s = must(s, s.reader, { t: 'draw' });
+    expect(s.phase).toBe('answer');
+    expect(s.round).toBe(WRITE_EVERY);
+    expect(s.prompt!.id).not.toBeNull();
+  });
+
+  it('keeps the final case file within budget and valid', () => {
+    let s = init(players(16), mkSettings({ rounds: 'endless' }), 9, T0, 'pass');
+    const all = Array.from({ length: 16 }, (_, i) => i);
+    for (let i = 0; i < 70; i++) {
+      s = must(reveal(s, all), s.reader, { t: 'next' });
+      if (s.phase === 'write') s = must(s, s.reader, { t: 'writePrompt', text: 'x'.repeat(100) });
+    }
+    s = must(s, 0, { t: 'end' });
+    const view = JSON.parse(JSON.stringify({ pub: publicView(s), priv: null }));
+    expect(jsonSize(view.pub)).toBeLessThanOrEqual(24 * 1024);
+    expect(parseView(view)).toEqual(view);
+    view.pub.log[0].who = [16];
+    expect(parseView(view)).toBeNull();
   });
 });
 
