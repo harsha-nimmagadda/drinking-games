@@ -15,6 +15,19 @@ Vite + TypeScript, DOM UI, no framework. Shell, net layer, chat/voice, dialogs, 
 kit come from `../party games` (big rooms / gossip mesh removed, like `../couple games` did). PeerJS prefix
 `bottomsup-`, storage prefix `bu.`. Dev port 5230.
 
+## Polish pass (status, 2026-12-24)
+
+Goal: every game feels like its own standalone app (own art, fonts, colours, sounds, start and results screens).
+Reference: `../notebook games` (read only). Claude only, no agy. One game at a time.
+
+- **Step 1, review and directions: approved by the user on 2026-12-24.** `docs/art-direction.html` holds one
+  direction per game, the shell fixes, the bugs found per game and the polishing order. Also approved: nobody "wins"
+  for drinking most; Power Hour is 1 sip a round with a water round every 10; npm fonts and CC0 assets are allowed.
+- Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.
+- Order (ask before each next game): shell fixes, Drink or Dare, Never Have I Ever, Most Likely To, Bus Ride, Ring of Rules, Spin & Sip,
+  Sip Dice, Quick Fire, Power Hour.
+- No game has bots, so testing is pass & play plus online in two tabs.
+
 ## Games
 
 All names, rule wording and content are original (genre games, never branded names / text).
