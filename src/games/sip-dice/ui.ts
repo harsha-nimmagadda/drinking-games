@@ -1,467 +1,414 @@
-import { drinkChip, DrinkCard, drinkText, fill, seatPicker, type Drink } from '../../drink';
-import { avatar, bigButton, buttonRow, injectStyle, note, PartyScreen, promptCard, scoreboard, TextEntry } from '../../party/kit';
-import { seatColor } from '../../party/colors';
-import { h } from '../../ui/dom';
+/** The play screen: a cover (who rolls, who is the Boss), the table with the dice, the cover lines, and one decision. */
+import { drinkText, fill } from '../../drink';
+import { avatar } from '../../party/avatar';
+import { TextEntry } from '../../party/kit';
+import { openModal } from '../../ui/dialog';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { RULE_MAX, sips, type Effect, type SipAction, type SipPriv, type SipPub, type SipSettings, type SipView } from './engine';
-import { DARE_BY_ID } from './prompts';
+import { hat } from './art';
+import { calm, Dice, Thrower } from './dice';
+import { drinkersOf, neighbour, RULE_MAX, sips, type SipAction, type SipPriv, type SipPub, type SipSettings } from './engine';
+import { DARE_BY_ID, RULE_IDEAS } from './prompts';
+import { renderResults } from './results';
+import { sounds } from './sounds';
+import { cheatRows, linesOf, type Who } from './text';
 
-const CSS = `
-.sd .sd-turn { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--border-soft); }
-.sd .sd-turn-name { font-family: var(--font-display); font-size: 1.3rem; font-weight: 900; }
-.sd .sd-boss { font-size: .95rem; font-weight: 800; color: var(--accent); }
-.sd .sd-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px; border-radius: 22px; background: radial-gradient(ellipse at 50% 20%, rgba(255,182,39,.16), rgba(255,255,255,.03) 70%); border: 1px solid var(--border-soft); }
-.sd .sd-dice { display: flex; gap: clamp(14px, 6vw, 36px); }
-.sd .sd-die { width: clamp(84px, 24vw, 130px); aspect-ratio: 1; border-radius: 22%; background: #fff8e7; border: 4px solid #120d1c; box-shadow: 0 6px 0 #120d1c, 0 10px 18px rgba(0,0,0,.4); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; }
-.sd .sd-die.idle { opacity: .55; }
-.sd .sd-die i { border-radius: 50%; margin: 14%; }
-.sd .sd-die i.on { background: #120d1c; }
-.sd .sd-die.hot i.on { background: #d0105f; }
-.sd .sd-die.tumble { animation: sd-tumble 1s cubic-bezier(.3,.7,.4,1) both; }
-.sd .sd-die.tumble + .sd-die.tumble { animation-delay: .06s; animation-duration: 1.05s; }
-@keyframes sd-tumble {
-  0% { transform: translateY(-30px) rotate(0) scale(.9); }
-  20% { transform: translateY(8px) rotate(200deg) scale(1.05); }
-  40% { transform: translateY(-18px) rotate(380deg); }
-  60% { transform: translateY(4px) rotate(520deg); }
-  80% { transform: translateY(-6px) rotate(690deg); }
-  100% { transform: translateY(0) rotate(720deg) scale(1); }
-}
-@media (prefers-reduced-motion: reduce) { .sd .sd-die.tumble { animation: none; } }
-.sd .sd-cap { font-family: var(--font-display); font-weight: 900; font-size: 1.15rem; text-align: center; }
-.sd .sd-cap small { display: block; font-size: .85rem; color: var(--dim); font-weight: 700; }
-.sd .sd-effects { display: flex; flex-direction: column; gap: 8px; }
-.sd .sd-eff { padding: 10px 12px; border-radius: 18px; background: var(--panel); border: 2px solid var(--border-soft); display: flex; flex-direction: column; gap: 6px; }
-.sd .sd-eff.fresh { border-color: var(--accent); background: rgba(255,182,39,.09); }
-.sd .sd-eff-title { font-weight: 900; font-size: 1.08rem; line-height: 1.25; }
-.sd .sd-eff-title em { font-style: normal; color: var(--accent); }
-.sd .sd-eff-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sd .sd-eff-who .name { font-weight: 800; flex: 1; min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd .sd-water.on { border-color: var(--lvl-1); background: rgba(79,209,197,.2); color: var(--lvl-1); }
-.sd .sd-ho { display: flex; flex-direction: column; gap: 8px; }
-.sd .sd-ho-head { font-weight: 900; font-size: 1.1rem; text-align: center; }
-.sd .sd-ho-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 18px; background: var(--panel); border: 2px solid var(--border-soft); }
-.sd .sd-ho-row.has { border-color: var(--accent); }
-.sd .sd-ho-name { flex: 1; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd .sd-ho-n { min-width: 2ch; text-align: center; font-family: var(--font-display); font-size: 1.4rem; font-weight: 900; }
-.sd .sd-ho-btn { min-width: 52px; min-height: 52px; font-size: 1.5rem; font-weight: 900; }
-.sd .sd-rules { padding: 10px 12px; border-radius: 18px; border: 1px dashed var(--border-soft); }
-.sd .sd-rules h4 { margin: 0 0 6px; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-.sd .sd-rules ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-.sd .sd-rules li { font-weight: 700; overflow-wrap: anywhere; }
-.sd .sd-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
-.sd .sd-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 16px; background: var(--panel); border: 2px solid var(--border-soft); min-width: 0; }
-.sd .sd-tile.act { border-color: var(--accent); background: rgba(255,182,39,.12); }
-.sd .sd-tile.gone { opacity: .4; }
-.sd .sd-tile .nm { font-weight: 800; font-size: .85rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd .sd-tile .dr { font-size: .85rem; color: var(--dim); font-weight: 800; }
-.sd .sd-crown { position: absolute; top: -10px; right: 4px; font-size: 1.4rem; filter: drop-shadow(0 2px 0 #120d1c); }
-.sd .sd-sheet-btn { min-height: 44px; }
-.sd-sheet-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(8,5,16,.78); display: flex; align-items: flex-end; justify-content: center; }
-.sd-sheet { width: min(640px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel-solid); border: 2px solid var(--border-soft); border-radius: 24px 24px 0 0; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 10px; color: var(--text); }
-.sd-sheet h3 { font-size: 1.3rem; }
-.sd-sheet table { border-collapse: collapse; width: 100%; }
-.sd-sheet td { padding: 7px 6px; border-top: 1px solid var(--border-soft); vertical-align: top; font-size: .95rem; line-height: 1.3; }
-.sd-sheet td:first-child { white-space: nowrap; font-weight: 900; color: var(--accent); padding-right: 12px; }
-.sd-sheet .sd-sheet-x { min-height: 52px; }
-`;
-
-const PIP_CELLS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-
-function dieEl(): HTMLElement {
-  return h('div', { class: 'sd-die idle', attrs: { role: 'img' } }, ...Array.from({ length: 9 }, () => h('i')));
-}
-
-function setFace(el: HTMLElement, v: number): void {
-  const on = new Set(PIP_CELLS[v] ?? []);
-  Array.from(el.children).forEach((c, i) => c.classList.toggle('on', on.has(i)));
-  el.setAttribute('aria-label', `Die showing ${v}`);
-}
-
-/** Cheat-sheet rows, with amounts for the current rule set and pace. */
-export function cheatRows(settings: SipSettings): [string, string][] {
-  const n = (b: number) => drinkText(sips(b, settings));
-  const night = settings.night;
-  const shot = settings.ruleSet === 'hardcore' && night.shots;
-  return [
-    ['Any 3', `The Boss drinks ${n(1)} for each 3 on the dice.`],
-    ['3 + 3', shot ? 'The Boss takes a shot. Ouch.' : `The Boss drinks ${n(2)}.`],
-    ['1 + 2', 'Coup! The roller takes the Boss crown.'],
-    ['Sum 7', `The player on your left drinks ${n(2)}.`],
-    ['Sum 11', `The player on your right drinks ${n(2)}.`],
-    ['Sum 9', `Your call: Social (everyone drinks ${n(1)}) or point at one player (${n(2)}).`],
-    ['Doubles', `Hand out the pip value in sips (4+4 = ${n(4)}), split any way you like.`],
-    ['1 + 1', night.level >= 4 ? 'Snake eyes: write a new rule for the table, or draw a dare card.' : 'Snake eyes: write a new rule for the table.'],
-    ['5 + 6', `High roller: you drink ${n(1)} (and the right player drinks ${n(2)}).`],
-    ['Nothing', `Dud: you drink ${n(1)} and the dice move on.`],
-    ['Keep going', 'You keep rolling while something happens (up to 4 rolls in a row).'],
-  ];
-}
+const HAT_MS = 720;
+/** A word this long only fits a small button in smaller type. */
+const longName = (name: string): string => (name.split(' ').some((w) => w.length > 9) ? 'long' : '');
 
 export function createUI(ctx: UICtx<SipAction, SipSettings>): GameUI<SipPub, SipPriv> {
-  injectStyle('sip-dice', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'sd' });
   const names = ctx.players.map((p) => p.name);
-  const nameOf = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
-  const night = ctx.settings.night;
+  const nameOf = (s: Seat): string => names[s] ?? `Player ${s + 1}`;
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
+  const who: Who = { nameOf, me };
+  const isLocal = (s: Seat): boolean => ctx.localSeats.includes(s);
 
-  const dice = [dieEl(), dieEl()];
-  const stage = h('div', { class: 'sd-stage' });
-  const diceRow = h('div', { class: 'sd-dice' }, dice[0]!, dice[1]!);
-  const cap = h('div', { class: 'sd-cap' });
-  stage.append(diceRow, cap);
-  setFace(dice[0]!, 5);
-  setFace(dice[1]!, 2);
+  // ---- fixed parts ----
+  const dice = new Dice();
+  const title = h('div', { class: 'sd-title', attrs: { 'aria-live': 'polite' } });
+  const boss = h('div', { class: 'sd-boss' });
+  const cover = h('div', { class: 'sd-cover' }, title, boss);
+  const hint = h('p', { class: 'sd-hint' });
+  const table = h('div', { class: 'sd-table' }, dice.el, hint);
+  const lines = h('div', { class: 'sd-lines', attrs: { 'aria-live': 'polite' } });
+  const panel = h('div', { class: 'sd-panel' });
+  const foot = h('div', { class: 'sd-foot' });
+  const tools = h('div', { class: 'sd-tools' });
+  const side = h('aside', { class: 'sd-side' });
+  const closed = h('div', { class: 'sd-closed', attrs: { hidden: '' } });
+  const root = h('div', { class: 'sd' }, cover, table, lines, panel, foot, tools, side, closed);
+  ctx.mount.replaceChildren(root);
 
-  const dareCard = new DrinkCard();
-  const ruleEntry = new TextEntry({
-    max: RULE_MAX,
-    placeholder: 'Your rule (e.g. no pointing, or drink with your left hand)',
-    submitText: 'Make it a rule',
-    onSubmit: (text) => ctx.act({ t: 'rule', text }, lastView?.view.pub.actor),
-    multiline: false,
-  });
-
-  let lastView: { view: SipView; viewer: Seat | null; canAct: boolean } | null = null;
+  // ---- state of this screen only ----
+  let pub: SipPub | null = null;
   let seenRolls: number | null = null;
-  let animating = false;
-  let animTimer: ReturnType<typeof setTimeout> | null = null;
-  let shuffleTimer: ReturnType<typeof setInterval> | null = null;
-  let waterKey = '';
-  let water = new Set<Seat>();
-  let handKey = '';
+  /** The Boss as drawn: the hat may still be in the air. */
+  let shownBoss: Seat | null = null;
+  let flight: { ghost: HTMLElement; anim: Animation } | null = null;
+  let dir: 1 | -1 = 1;
+  let handKey = -1;
   let give: number[] = [];
+  let given: Seat[] = [];
   let pointing = false;
-  let sheet: HTMLElement | null = null;
+  let idea = Math.floor(Math.random() * RULE_IDEAS.length);
+  const sig = new Map<HTMLElement, string>();
+  /** Rebuild a part only when what it shows has changed (updates come often, taps must not get lost). */
+  const part = (el: HTMLElement, key: unknown, build: () => Child[]): boolean => {
+    const k = JSON.stringify(key);
+    if (sig.get(el) === k) return false;
+    sig.set(el, k);
+    el.replaceChildren();
+    for (const c of build()) if (c) el.append(c);
+    return true;
+  };
 
-  const rerender = () => lastView && render(lastView.view);
+  const ruleEntry = new TextEntry({ max: RULE_MAX, placeholder: 'Your house rule', submitText: 'Make it law', onSubmit: (text) => pub && act({ t: 'rule', text }) });
+  const act = (a: SipAction, seat: Seat = pub!.actor): void => ctx.act(a, seat);
+  const canRoll = (): boolean => !!pub && (pub.phase === 'boss' || pub.phase === 'roll') && isLocal(pub.actor) && !dice.rolling && !flight;
 
-  function stopAnim(): void {
-    if (animTimer) clearTimeout(animTimer);
-    if (shuffleTimer) clearInterval(shuffleTimer);
-    animTimer = shuffleTimer = null;
-    animating = false;
-    for (const d of dice) d.classList.remove('tumble');
+  const thrower = new Thrower(table, (d) => roll(d));
+  function roll(d: 1 | -1 = 1): void {
+    if (!canRoll()) return;
+    dir = d;
+    act({ t: 'roll' });
   }
 
-  function startAnim(): void {
-    stopAnim();
-    animating = true;
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ms = reduce ? 150 : 1000;
-    for (const d of dice) {
-      d.classList.remove('tumble');
-      void d.offsetWidth;
-      d.classList.add('tumble');
-    }
-    ctx.sound('shuffle');
-    shuffleTimer = setInterval(() => {
-      for (const d of dice) setFace(d, 1 + Math.floor(Math.random() * 6));
-    }, 80);
-    animTimer = setTimeout(() => {
-      stopAnim();
-      ctx.sound('knock');
-      rerender();
-    }, ms);
+  function button(text: string, cls: string, onClick: () => void, sub?: string): HTMLButtonElement {
+    return h('button', { class: `btn big ${cls}`, attrs: { type: 'button' }, on: { click: onClick } }, h('span', { text }), sub ? h('small', { text: sub }) : null);
   }
+  const waiting = (text: string): HTMLElement => h('p', { class: 'sd-wait', text });
 
-  function openSheet(): void {
-    closeSheet();
-    const close = () => closeSheet();
-    const wrap = h(
-      'div',
-      { class: 'sd-sheet-wrap', on: { click: (e) => e.target === wrap && close() } },
-      h(
-        'div',
-        { class: 'sd-sheet', attrs: { role: 'dialog', 'aria-label': 'Rules cheat sheet' } },
-        h('h3', { text: `Cheat sheet · ${ctx.settings.ruleSet === 'hardcore' ? 'Hardcore' : 'Classic'}` }),
-        h('table', null, h('tbody', null, ...cheatRows(ctx.settings).map(([k, v]) => h('tr', null, h('td', { text: k }), h('td', { text: v }))))),
-        h('button', { class: 'btn big primary sd-sheet-x', text: 'Got it', attrs: { type: 'button' }, on: { click: close } }),
-      ),
-    );
-    sheet = wrap;
-    ctx.mount.append(wrap);
-  }
-  function closeSheet(): void {
-    sheet?.remove();
-    sheet = null;
-  }
+  // ---- things that happen once ----
 
-  function effectTitle(e: Effect, pub: SipPub): Node {
-    const who = e.who.map(nameOf).join(', ');
-    const roller = nameOf(pub.last?.roller ?? pub.actor);
-    const em = (t: string) => h('em', { text: t });
-    const parts = (...c: (string | Node)[]) => h('span', null, ...c);
-    switch (e.id) {
-      case 'crown':
-        return parts(em(who), e.note === 'high' ? ' takes the crown with the highest roll.' : ' rolled a 3 and is the Boss! 👑');
-      case 'miss':
-        return parts('No 3 for ', em(who), '. Dice move on.');
-      case 'three':
-        return parts('Threes! The Boss ', em(who), ' drinks.');
-      case 'coup':
-        return parts('Coup! ', em(roller), ' takes the Boss crown. 👑');
-      case 'seven':
-        return parts('Seven: ', em(who), ' (left) drinks.');
-      case 'eleven':
-        return parts('Eleven: ', em(who), ' (right) drinks.');
-      case 'nine':
-        return parts('Nine: ', em(roller), ' calls it.');
-      case 'social':
-        return parts('Social! Everyone drinks. 🥂');
-      case 'point':
-        return parts(em(roller), ' points at ', em(who), '.');
-      case 'double':
-        return parts('Doubles! ', em(roller), ` hands out ${e.n ?? ''} (as sips).`);
-      case 'handout':
-        return parts(em(roller), ' hands it to ', em(who), '.');
-      case 'snake':
-        return parts('Snake eyes! ', em(roller), ' bends the rules. 🐍');
-      case 'rule':
-        return parts('New rule: ', em(`"${e.note ?? ''}"`));
-      case 'dare':
-        return parts(em(roller), ' did the dare. Respect.');
-      case 'dareDrink':
-        return parts(em(roller), ' chickened out of the dare.');
-      case 'high':
-        return parts('High roller! ', em(roller), ' drinks and rolls on. 🎩');
-      case 'dud':
-        return parts('Dud! ', em(roller), ' drinks and the dice move on.');
-      case 'tired':
-        return parts('Out of steam. The dice move on.');
-    }
-  }
-
-  function effectRow(e: Effect, pub: SipPub, fresh: boolean, swap: boolean): HTMLElement {
-    const drinkers = e.drink
-      ? e.who.map((s) => {
-          const w = water.has(s);
-          const btn = h('button', {
-            class: `btn tiny sd-water${w ? ' on' : ''}`,
-            text: w ? '💧 Water' : '💧',
-            attrs: { type: 'button', 'aria-pressed': String(w), 'aria-label': `${nameOf(s)}: water instead` },
-            on: {
-              click: () => {
-                if (water.has(s)) water.delete(s);
-                else water.add(s);
-                rerender();
-              },
-            },
-          });
-          const row = h('div', { class: 'sd-eff-who' }, avatar(nameOf(s), s, 'sm'), h('span', { class: 'name', text: nameOf(s) }), drinkChip(w ? { k: 'water' } : e.drink!), swap ? btn : null);
-          row.style.setProperty('--ink', seatColor(s));
-          return row;
-        })
-      : [];
-    return h('div', { class: `sd-eff${fresh ? ' fresh' : ''}` }, h('div', { class: 'sd-eff-title' }, effectTitle(e, pub)), ...drinkers);
-  }
-
-  function board(pub: SipPub): HTMLElement {
-    return h(
-      'div',
-      { class: 'sd-board' },
-      ...ctx.players.map((p) => {
-        const t = h(
-          'div',
-          { class: `sd-tile${p.seat === pub.actor ? ' act' : ''}${pub.gone[p.seat] ? ' gone' : ''}` },
-          pub.boss === p.seat ? h('span', { class: 'sd-crown', text: '👑', attrs: { 'aria-label': 'Boss' } }) : null,
-          avatar(p.name, p.seat, 'md'),
-          h('span', { class: 'nm', text: p.name }),
-          h('span', { class: 'dr', text: `🍺 ${pub.drinks[p.seat] ?? 0}` }),
-        );
-        return t;
-      }),
-    );
-  }
-
-  function handoutPanel(pub: SipPub, total: number, actor: Seat, mine: boolean): { body: HTMLElement; remaining: number } {
-    const key = `${pub.rolls}`;
-    if (key !== handKey || give.length !== pub.n) {
-      handKey = key;
-      give = Array<number>(pub.n).fill(0);
-    }
-    const used = give.reduce((a, b) => a + b, 0);
-    const remaining = total - used;
-    const rows = ctx.players
-      .filter((p) => p.seat !== actor && !pub.gone[p.seat])
-      .map((p) => {
-        const g = give[p.seat] ?? 0;
-        const minus = h('button', {
-          class: 'btn sd-ho-btn',
-          text: '−',
-          attrs: { type: 'button', 'aria-label': `Less for ${p.name}` },
-          on: { click: () => ((give[p.seat] = Math.max(0, g - 1)), rerender()) },
-        });
-        const plus = h('button', {
-          class: 'btn sd-ho-btn',
-          text: '+',
-          attrs: { type: 'button', 'aria-label': `More for ${p.name}` },
-          on: { click: () => ((give[p.seat] = g + 1), rerender()) },
-        });
-        minus.disabled = !mine || g <= 0;
-        plus.disabled = !mine || remaining <= 0;
-        const row = h('div', { class: `sd-ho-row${g > 0 ? ' has' : ''}` }, avatar(p.name, p.seat, 'sm'), h('span', { class: 'sd-ho-name', text: p.name }), minus, h('span', { class: 'sd-ho-n', text: String(g) }), plus);
-        row.style.setProperty('--ink', seatColor(p.seat));
-        return row;
-      });
-    return {
-      remaining,
-      body: h('div', { class: 'sd-ho' }, h('div', { class: 'sd-ho-head', text: remaining === 0 ? 'All handed out!' : `${nameOf(actor)}: hand out ${remaining} more ${remaining === 1 ? 'sip' : 'sips'}` }), ...rows),
-    };
-  }
-
-  function render(view: SipView): void {
-    const { pub } = view;
-    const actor = pub.actor;
-    const actorName = nameOf(actor);
-    const mine = ctx.localSeats.includes(actor);
-    const act = (a: SipAction) => ctx.act(a, actor);
-    const roundText = pub.phase === 'boss' ? 'Crown hunt' : pub.rounds === 'endless' ? `Round ${pub.round}` : `Round ${pub.round} of ${pub.rounds}`;
-
-    if (pub.phase === 'over') {
-      stopAnim();
-      closeSheet();
-      const top = Math.max(...pub.drinks);
-      const leaders = pub.drinks.map((v, i) => (v === top ? nameOf(i) : '')).filter(Boolean);
-      scr.setHeader('Game over', 'Finished');
-      scr.setPrompt(promptCard('Sip Dice', top > 0 ? `Thirstiest: ${leaders.join(' & ')} (${top === 1 ? '1 sip' : `${top} sips`})` : 'Everyone stayed sober!', { sub: `${pub.turnCount} turns played`, tone: 'good' }));
-      scr.setBody(scoreboard(ctx.players, pub.drinks, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-      scr.setFooter();
+  function landed(): void {
+    const p = pub;
+    if (!p?.last) return;
+    if (p.boss !== shownBoss && p.boss !== null) {
+      fly(p.boss);
       return;
     }
+    announce(p);
+    paint();
+  }
 
-    if (seenRolls === null) seenRolls = pub.rolls;
-    else if (pub.rolls !== seenRolls) {
-      seenRolls = pub.rolls;
-      startAnim();
-    }
-    const last = pub.last;
-    if (last && !animating) {
-      setFace(dice[0]!, last.dice[0]);
-      setFace(dice[1]!, last.dice[1]);
-    }
-    for (const d of dice) {
-      d.classList.toggle('idle', !last);
-      d.classList.toggle('hot', !!last && !animating && last.dice[0] === last.dice[1]);
-    }
-    if (animating) cap.replaceChildren(document.createTextNode('Rolling…'));
-    else if (last) {
-      cap.replaceChildren(
-        document.createTextNode(`${nameOf(last.roller)} rolled ${last.dice[0]} + ${last.dice[1]} = ${last.dice[0] + last.dice[1]}`),
-        ...(pub.streak > 1 && pub.phase !== 'boss' ? [h('small', { text: `Roll ${pub.streak} in a row` })] : []),
-      );
-    } else cap.replaceChildren(document.createTextNode('Roll to find the Boss: first 3 takes the crown'));
+  function announce(p: SipPub): void {
+    const ids = p.last!.effects.map((e) => e.id);
+    if (ids.includes('coup') || ids.includes('crown')) sounds.coup();
+    else if (ids.includes('dud')) sounds.dud();
+    else if (ids.includes('miss')) sounds.tap();
+    else sounds.sting();
+  }
 
-    const bossName = pub.boss === null ? 'No Boss yet' : `👑 Boss: ${nameOf(pub.boss)}`;
-    const sheetBtn = h('button', { class: 'btn tiny sd-sheet-btn', text: '📜 Rules', attrs: { type: 'button' }, on: { click: openSheet } });
-    scr.setHeader(roundText, pub.ruleSet === 'hardcore' ? 'Hardcore' : 'Classic');
-    scr.setPrompt(
-      h(
-        'div',
-        { class: 'sd-turn' },
-        avatar(actorName, actor, 'md'),
-        h('span', { class: 'sd-turn-name', text: pub.phase === 'result' || pub.phase === 'pick' ? `${actorName}` : `${actorName}'s roll` }),
-        h('span', { class: 'sd-boss', text: bossName }),
-        sheetBtn,
-      ),
+  /** The hat leaves the old Boss (or the peg) and lands on the new one. */
+  function fly(to: Seat): void {
+    const from = boss.querySelector('.sd-hat');
+    paintTitle(pub!, to);
+    const target = title.querySelector('.avatar');
+    if (calm() || !from || !target) {
+      shownBoss = to;
+      sounds.hat();
+      announce(pub!);
+      paint();
+      return;
+    }
+    const a = from.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    const box = root.getBoundingClientRect();
+    const ghost = hat('sd-hat sd-ghost');
+    Object.assign(ghost.style, { left: `${a.left - box.left}px`, top: `${a.top - box.top}px`, width: `${a.width}px` });
+    root.append(ghost);
+    (from as HTMLElement).style.visibility = 'hidden';
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top - (a.top + a.height * 0.62);
+    sounds.whoosh();
+    const anim = ghost.animate(
+      [
+        { transform: 'none', easing: 'cubic-bezier(.3,0,.6,1)' },
+        { transform: `translate(${dx * 0.45}px, ${dy + 70}px) rotate(-200deg) scale(1.5)`, offset: 0.5, easing: 'cubic-bezier(.4,0,.7,1)' },
+        { transform: `translate(${dx}px, ${dy}px) rotate(-360deg)` },
+      ],
+      { duration: HAT_MS, fill: 'forwards' },
     );
+    flight = { ghost, anim };
+    anim.onfinish = () => {
+      sounds.hat();
+      endFlight();
+      if (!pub) return;
+      shownBoss = pub.boss;
+      announce(pub);
+      paint();
+    };
+  }
+  function endFlight(): void {
+    if (!flight) return;
+    flight.anim.onfinish = null;
+    flight.anim.cancel();
+    flight.ghost.remove();
+    flight = null;
+  }
 
-    // ---- body ----
-    const body: (Node | null)[] = [stage];
-    const footer: (Node | null)[] = [];
-    const showEffects = !animating && last;
+  // ---- painting ----
 
-    const key = `${pub.rolls}:${last?.committed ?? 0}`;
-    if (key !== waterKey) {
-      waterKey = key;
-      water = new Set();
+  function paintTitle(p: SipPub, seat: Seat): void {
+    const you = seat === me;
+    const rolls = dice.rolling || p.phase === 'boss' || p.phase === 'roll';
+    const name = you ? (rolls ? 'You' : 'Your') : nameOf(seat);
+    part(title, [seat, rolls, seat === shownBoss], () => [
+      avatar(nameOf(seat), seat, 'md'),
+      h('div', { class: 'sd-title-text' }, h('b', { class: name.length > 9 ? (name.length > 15 ? 'xlong' : 'long') : '', text: you && !rolls ? 'Your' : name }), h('span', { text: rolls ? (you ? 'roll now' : 'rolls') : you ? 'roll' : 'rolled' })),
+    ]);
+  }
+
+  function paintBoss(p: SipPub): void {
+    const b = shownBoss !== null && !p.gone[shownBoss] ? shownBoss : null;
+    const drew = part(boss, [b, me], () => [
+      h('span', { class: 'sd-boss-tag', text: 'The Boss' }),
+      h('span', { class: `sd-boss-head${b === null ? ' peg' : ''}` }, hat(), b === null ? null : avatar(nameOf(b), b, 'md')),
+      h('b', { class: b !== null ? longName(nameOf(b)) : '', text: b === null ? 'Nobody yet' : b === me ? 'You' : nameOf(b) }),
+    ]);
+    if (drew && b !== null && !calm()) boss.querySelector('.sd-hat')?.animate([{ transform: 'translateY(-34px) rotate(-14deg)' }, { transform: 'translateY(3px)', offset: 0.7 }, { transform: 'none' }], { duration: 260, easing: 'ease-in' });
+  }
+
+  function cheat(p: SipPub, own = false): HTMLElement {
+    const ids = new Set(p.last && !dice.rolling ? p.last.effects.map((e) => e.id) : []);
+    return h(
+      'div',
+      { class: 'sd-cheat' },
+      own ? h('h3', { text: 'The rules' }) : null,
+      h(
+        'ul',
+        null,
+        ...cheatRows(ctx.settings).map((r) => {
+          const hit = r.ids.some((i) => ids.has(i));
+          return h('li', { class: hit ? 'hit' : '' }, h('b', { text: r.roll }), h('span', null, r.text, hit ? h('em', { text: ' Just rolled' }) : null));
+        }),
+      ),
+      h('p', { text: 'Keep rolling while something happens, up to four times.' }),
+      p.rules.length ? h('div', { class: 'sd-laws' }, h('h4', { text: 'House rules tonight' }), h('ol', null, ...p.rules.map((r) => h('li', { text: r })))) : null,
+    );
+  }
+
+  function openRules(): void {
+    sounds.tap();
+    if (pub) openModal({ title: ctx.settings.ruleSet === 'hardcore' ? 'The rules: Hardcore' : 'The rules', body: [cheat(pub)], transient: true });
+  }
+
+  function paintTools(p: SipPub): void {
+    part(tools, [p.rules.length, thrower.asks], () => [
+      h('button', { class: 'btn', text: p.rules.length ? `Rules +${p.rules.length}` : 'Rules', attrs: { type: 'button' }, on: { click: openRules } }),
+      thrower.asks ? h('button', { class: 'btn', text: 'Shake it', attrs: { type: 'button' }, on: { click: () => void thrower.ask().then(paint) } }) : null,
+      ctx.requestEnd ? h('button', { class: 'btn sd-end', text: 'End game', attrs: { type: 'button' }, on: { click: ctx.requestEnd } }) : null,
+    ]);
+  }
+
+  function paintLines(p: SipPub, busy: boolean): void {
+    const last = p.last;
+    const fresh = part(lines, [busy, p.rolls, last?.effects, last?.committed, p.phase === 'pick', p.gone], () => {
+      if (busy || !last) return [];
+      return linesOf(p, ctx.settings, who)
+        .slice(0, 3)
+        .map((l) => h('div', { class: `sd-line${l.drink ? ' drink' : ''}` }, h('b', { text: l.head }), h('span', { text: l.text })));
+    });
+    if (fresh && !busy && !calm()) {
+      Array.from(lines.children).forEach((el, i) => el.animate([{ transform: 'scale(1.55) rotate(-3deg)', opacity: 0 }, { transform: 'scale(.97)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 230, delay: i * 110, easing: 'ease-in', fill: 'backwards' }));
     }
+    lines.classList.toggle('old', p.phase === 'roll' || p.phase === 'boss');
+  }
 
-    if (showEffects) {
-      const fresh = (i: number) => i >= last.committed;
-      body.push(h('div', { class: 'sd-effects' }, ...last.effects.map((e, i) => effectRow(e, pub, fresh(i), pub.phase === 'result' && mine && fresh(i) && !!e.drink))));
+  function paintDrinkers(p: SipPub): void {
+    const seats = drinkersOf(p);
+    part(panel, ['drink', p.rolls, seats, p.water], () => {
+      if (!seats.length) return [];
+      const few = seats.length < 3;
+      return [
+        few || !seats.some(isLocal) ? null : h('p', { class: 'sd-ask small', text: me === null ? 'Tap a name for water instead' : 'Tap your name for water instead' }),
+        h(
+          'div',
+          { class: `sd-people${few ? ' few' : ''}` },
+          ...seats.map((s) => {
+            const wet = p.water.includes(s);
+            const b = h(
+              'button',
+              { class: `sd-person${wet ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(wet), 'aria-label': `${nameOf(s)}: water instead` }, on: { click: () => (sounds.pour(), act({ t: 'water', on: !wet }, s)) } },
+              avatar(nameOf(s), s, 'sm'),
+              h('span', { class: longName(nameOf(s)), text: s === me ? 'You' : nameOf(s) }),
+              h('i', { text: wet ? (few ? '💧 Water' : '💧') : few && isLocal(s) ? 'Water?' : '' }),
+            );
+            b.disabled = !isLocal(s);
+            return b;
+          }),
+        ),
+      ];
+    });
+  }
+
+  function paintHandout(p: SipPub, total: number, mine: boolean): void {
+    if (handKey !== p.rolls || give.length !== p.n || given.some((s) => p.gone[s])) {
+      handKey = p.rolls;
+      give = Array<number>(p.n).fill(0);
+      given = [];
     }
+    const left = total - given.length;
+    part(panel, ['hand', p.rolls, give, mine, p.gone], () => [
+      h('p', { class: 'sd-ask', text: mine ? (left ? `Tap a name for each sip: ${left} left` : 'All handed out') : `${nameOf(p.actor)} is handing out ${drinkText({ k: 'sip', n: total })}` }),
+      mine
+        ? h(
+            'div',
+            { class: 'sd-people' },
+            ...ctx.players
+              .filter((x) => x.seat !== p.actor && !p.gone[x.seat])
+              .map((x) => {
+                const n = give[x.seat]!;
+                const b = h(
+                  'button',
+                  { class: `sd-person${n ? ' on' : ''}`, attrs: { type: 'button', 'aria-label': `${x.name}: ${drinkText({ k: 'sip', n })}` }, on: { click: () => (sounds.tap(), give[x.seat]!++, given.push(x.seat), paint()) } },
+                  avatar(x.name, x.seat, 'sm'),
+                  h('span', { class: longName(x.name), text: x.name }),
+                  h('i', { text: n ? `+${n}` : '' }),
+                );
+                b.disabled = left === 0;
+                return b;
+              }),
+          )
+        : null,
+    ]);
+    part(foot, ['hand', left, total, mine], () => {
+      if (!mine) return [waiting('Hold on to your glass')];
+      const undo = button('Undo', '', () => (sounds.tap(), given.length && give[given.pop()!]!--, paint()));
+      const go = button(left ? `${left} left` : 'Hand them out', 'primary', () => act({ t: 'handout', give: give.slice() }));
+      undo.disabled = given.length === 0;
+      go.disabled = left > 0;
+      return [undo, go];
+    });
+  }
 
-    const waiting = (t: string) => note(t, { pulse: true });
-    if (animating) {
-      footer.push(waiting('Rolling…'));
-    } else if (pub.phase === 'boss' || pub.phase === 'roll') {
-      pointing = false;
-      footer.push(
+  function paintPick(p: SipPub, mine: boolean): void {
+    const pend = p.pending!;
+    const name = nameOf(p.actor);
+    if (pend.k === 'handout') return paintHandout(p, pend.total, mine);
+    if (pend.k === 'social') {
+      const one = drinkText(sips(2, ctx.settings));
+      part(panel, ['nine', p.rolls, pointing, mine, p.gone], () => [
+        h('p', { class: 'sd-ask', text: !mine ? `${name} decides who drinks` : pointing ? `Who drinks ${one}?` : 'Your call' }),
+        mine && pointing
+          ? h(
+              'div',
+              { class: 'sd-people' },
+              ...ctx.players
+                .filter((x) => x.seat !== p.actor && !p.gone[x.seat])
+                .map((x) => h('button', { class: 'sd-person', attrs: { type: 'button' }, on: { click: () => act({ t: 'point', to: x.seat }) } }, avatar(x.name, x.seat, 'sm'), h('span', { class: longName(x.name), text: x.name }))),
+            )
+          : null,
+      ]);
+      part(foot, ['nine', p.rolls, pointing, mine], () => {
+        if (!mine) return [waiting('Hold on to your glass')];
+        if (pointing) return [button('Back', '', () => ((pointing = false), sounds.tap(), paint()))];
+        return [button('Everyone', 'primary', () => act({ t: 'social' }), `${drinkText(sips(1, ctx.settings))} each`), button('One player', 'dark', () => ((pointing = true), sounds.tap(), paint()), one)];
+      });
+      return;
+    }
+    if (pend.k === 'snake') {
+      part(panel, ['snake', p.rolls, mine], () => [
+        h('p', { class: 'sd-ask', text: mine ? 'Make a rule for the whole table' : `${name} is writing a house rule` }),
+        mine ? ruleEntry.el : null,
         mine
-          ? bigButton(pub.phase === 'boss' ? 'Roll for the crown 🎲' : 'Roll 🎲', () => (ctx.sound('click'), act({ t: 'roll' })), { variant: 'primary' })
-          : waiting(`Waiting for ${actorName} to roll…`),
-      );
-    } else if (pub.phase === 'result') {
-      const drinks = !!last && last.effects.slice(last.committed).some((e) => e.drink && e.who.length > 0);
-      const label = pub.last?.kind === 'boss' ? "Let's play" : drinks ? 'Drank 🍻' : 'Continue';
-      footer.push(mine ? bigButton(label, () => (ctx.sound('chips'), act({ t: 'ok', water: [...water].sort((a, b) => a - b) })), { variant: 'primary' }) : waiting(`Waiting for ${actorName}…`));
-    } else if (pub.pending) {
-      const p = pub.pending;
-      if (p.k === 'social') {
-        const everyone = sips(1, ctx.settings);
-        const pt = sips(2, ctx.settings);
-        if (pointing && mine) {
-          body.push(h('p', { class: 'pk-note', text: `Who drinks ${drinkText(pt)}?` }), seatPicker(ctx.players, (s) => ((pointing = false), act({ t: 'point', to: s })), { filter: (pl) => pl.seat !== actor && !pub.gone[pl.seat] }));
-          footer.push(bigButton('Back', () => ((pointing = false), rerender()), { variant: 'ghost' }));
-        } else {
-          footer.push(
-            mine
-              ? buttonRow(
-                  bigButton('Social 🥂', () => act({ t: 'social' }), { variant: 'primary', sub: `everyone drinks ${drinkText(everyone)}` }),
-                  bigButton('Point at someone', () => ((pointing = true), rerender()), { sub: drinkText(pt) }),
-                )
-              : waiting(`${actorName} is choosing…`),
-          );
-        }
-      } else if (p.k === 'handout') {
-        const ho = handoutPanel(pub, p.total, actor, mine);
-        body.push(ho.body);
-        footer.push(
-          mine
-            ? bigButton(ho.remaining === 0 ? 'Hand them out 🍻' : `${ho.remaining} left to hand out`, () => act({ t: 'handout', give: give.slice() }), { variant: 'primary', disabled: ho.remaining !== 0 })
-            : waiting(`${actorName} is handing out drinks…`),
-        );
-      } else if (p.k === 'snake') {
-        ruleEntry.setDisabled(!mine);
-        body.push(h('p', { class: 'pk-note', text: mine ? 'Make a rule everyone follows (until the game ends):' : `${actorName} is making a rule…` }), mine ? ruleEntry.el : null);
-        if (mine && p.dare) footer.push(bigButton('Draw a dare card instead 🔥', () => act({ t: 'dare' }), { variant: 'ghost' }));
-      } else {
-        const raw = DARE_BY_ID.get(p.id);
-        const text = raw ? fill(raw.text, { names, actor, target: p.target ?? undefined, drink: raw.drink, rules: night }) : p.id;
-        dareCard.set({ id: `${pub.rolls}:${p.id}`, level: raw?.level ?? 4, label: `Dare · ${actorName}`, text, drink: p.drink as Drink });
-        body.push(dareCard.el);
-        footer.push(
-          mine
-            ? buttonRow(
-                bigButton('Done', () => (ctx.sound('claim'), act({ t: 'dareDone' })), { variant: 'good' }),
-                bigButton('Drink instead', () => (ctx.sound('hit'), act({ t: 'dareDrink' })), { variant: 'danger', sub: drinkText(p.drink) }),
-              )
-            : waiting(`Waiting for ${actorName}…`),
-        );
-      }
+          ? h('button', {
+              class: 'btn sd-idea',
+              text: 'Give me an idea',
+              attrs: { type: 'button' },
+              on: {
+                click: () => {
+                  idea = (idea + 1) % RULE_IDEAS.length;
+                  ruleEntry.input.value = RULE_IDEAS[idea]!;
+                  ruleEntry.input.dispatchEvent(new Event('input'));
+                  sounds.tap();
+                },
+              },
+            })
+          : null,
+      ]);
+      part(foot, ['snake', mine, pend.dare], () => (mine ? (pend.dare ? [button('Draw a dare instead', 'dark', () => act({ t: 'dare' }))] : []) : [waiting('No objections, please')]));
+      return;
     }
+    const card = DARE_BY_ID.get(pend.id);
+    const side = (d: 1 | -1) => nameOf(neighbour(p.n, p.gone, p.actor, d) ?? p.actor);
+    const raw = (card?.text ?? '').replace(/^\{a\}: /, '').replace(/\{left\}/g, side(-1)).replace(/\{right\}/g, side(1)).replace(/\{drink\}/g, drinkText(pend.drink));
+    const text = fill(raw, { names, actor: p.actor, target: pend.target ?? undefined, rules: ctx.settings.night });
+    part(panel, ['dare', pend, mine], () => [h('div', { class: 'sd-dare' }, h('b', { text: p.actor === me ? 'Your dare' : `A dare for ${name}` }), h('p', { text: text.charAt(0).toUpperCase() + text.slice(1) }))]);
+    part(foot, ['dare', pend, mine], () => (mine ? [button('Did it', 'primary', () => (sounds.cheers(), act({ t: 'dareDone' }))), button('No way', 'dark', () => act({ t: 'dareDrink' }), drinkText(pend.drink))] : [waiting(`Waiting for ${name}`)]));
+  }
 
-    if (pub.rules.length > 0) {
-      body.push(h('div', { class: 'sd-rules' }, h('h4', { text: `Rules in force (${pub.rules.length})` }), h('ul', null, ...pub.rules.map((r) => h('li', { text: r })))));
+  function paint(): void {
+    const p = pub;
+    if (!p) return;
+    const over = p.phase === 'over';
+    root.classList.toggle('over', over);
+    closed.hidden = !over;
+    if (over) {
+      closed.replaceChildren(renderResults({ pub: p, players: ctx.players, localSeats: ctx.localSeats }));
+      return;
     }
-    body.push(board(pub));
-    if (pub.rounds === 'endless' && ctx.requestEnd) {
-      footer.push(bigButton('End game', ctx.requestEnd, { variant: 'ghost' }));
+    const busy = dice.rolling || !!flight;
+    const mine = isLocal(p.actor);
+    root.classList.toggle('picking', !busy && p.phase === 'pick');
+    // While the dice are in the air it is still the thrower's show.
+    if (!flight) paintTitle(p, busy || p.phase === 'result' || p.phase === 'pick' ? (p.last?.roller ?? p.actor) : p.actor);
+    if (!busy) paintBoss(p);
+    paintLines(p, busy);
+    paintTools(p);
+    thrower.enabled = canRoll();
+    table.classList.toggle('grab', thrower.enabled);
+    const mayRoll = p.phase === 'boss' || p.phase === 'roll';
+    hint.textContent = busy ? '' : mayRoll ? (mine ? 'Swipe the dice to throw' : '') : p.last ? `${p.last.dice[0]} + ${p.last.dice[1]} = ${p.last.dice[0] + p.last.dice[1]}` : '';
+    part(side, [busy, p.last?.effects, p.rules], () => [cheat(p, true)]);
+
+    if (busy) {
+      part(panel, ['busy'], () => []);
+      part(foot, ['busy'], () => []);
+      return;
     }
-    scr.setBody(...body);
-    scr.setFooter(...footer);
+    if (p.phase === 'pick' && p.pending) return paintPick(p, mine);
+    if (p.phase === 'result') {
+      paintDrinkers(p);
+      const n = drinkersOf(p).length;
+      const crown = p.last?.kind === 'boss';
+      part(foot, ['result', p.rolls, p.last?.committed, mine, n], () => [
+        mine
+          ? button(crown ? 'Start the game' : n ? 'Cheers!' : p.pending ? 'Decide' : 'Go on', 'primary', () => (n ? sounds.cheers() : sounds.tap(), act({ t: 'ok' })))
+          : waiting(`Waiting for ${nameOf(p.actor)}`),
+      ]);
+      return;
+    }
+    part(panel, ['roll', p.last === null], () => (p.last ? [] : [h('p', { class: 'sd-ask', text: 'First to roll a 3 takes the hat' })]));
+    part(foot, ['roll', p.actor, p.phase, p.streak > 0], () => [mine ? button(p.phase === 'boss' ? 'Roll for the hat' : p.streak > 0 ? 'Roll again' : 'Roll', 'primary', () => roll()) : waiting(`${nameOf(p.actor)} has the dice`)]);
   }
 
   return {
-    update(view, viewer, canAct) {
-      lastView = { view, viewer, canAct };
-      render(view);
+    update(view) {
+      const p = view.pub;
+      pub = p;
+      if (p.phase === 'over') {
+        dice.stop();
+        endFlight();
+      } else if (seenRolls === null) {
+        // Fresh screen, or back after a reload: show where things stand.
+        shownBoss = p.boss;
+        if (p.last) dice.show(p.last.dice);
+      } else if (p.rolls !== seenRolls && p.last) {
+        endFlight();
+        pointing = false;
+        dice.throw(p.last.dice, dir, landed);
+        dir = 1;
+      } else if (!dice.rolling && !flight && p.boss !== shownBoss) shownBoss = p.boss; // the Boss left
+      seenRolls = p.rolls;
+      paint();
     },
     destroy() {
-      stopAnim();
-      closeSheet();
-      scr.destroy();
+      dice.stop();
+      endFlight();
+      thrower.destroy();
+      root.remove();
     },
   };
 }

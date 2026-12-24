@@ -52,7 +52,7 @@ Reference: `../notebook games` (read only). Claude only, no agy. One game at a t
     public, never the order of the deck. Not tried: real phones, sounds by ear.
   - Spin & Sip: done (2026-12-24). Fairground stall: new `spinning` phase (host-timed, so no screen shows the result early), swipe sets the
     spin's look only, card slides over the attraction, prize board with the longest lucky streak; shorter wedge names, rule bugs fixed.
-  - Sip Dice: in progress (2026-12-24).
+  - Sip Dice: done (2026-12-25). CSS 3D dice (swipe, shake or button), the hat flies to a new Boss. A Boss who rolls 1+2 keeps the hat; every drinker picks water on their own phone (`water` action); skipping a new Boss leaves them the hat. Results star the longest-serving Boss.
   - Quick Fire: in progress (2026-12-24).
   - Power Hour: in progress (2026-12-24).
 - Family: Drink or Dare, Never Have I Ever, Most Likely To (small shared prompt kit). The rest stand alone.

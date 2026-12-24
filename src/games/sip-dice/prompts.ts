@@ -98,3 +98,23 @@ export const DARES: readonly SipDare[] = [
 ];
 
 export const DARE_BY_ID: ReadonlyMap<string, SipDare> = new Map(DARES.map((p) => [p.id, p]));
+
+/** Ready-made house rules for snake eyes, for tables that cannot think of one. Harmless at every level. */
+export const RULE_IDEAS: readonly string[] = [
+  'No first names. Slip up: 1 sip.',
+  'Drink with your other hand only.',
+  'No pointing. Slip up: 1 sip.',
+  'Nobody says “drink”.',
+  'Thank the Boss before every sip.',
+  'No swearing. Slip up: 1 sip.',
+  'Speak to the roller in a whisper.',
+  'Elbows off the table.',
+  'Last to clap after a double drinks 1.',
+  'Questions get answered with a question.',
+  'Tip an imaginary hat before you roll.',
+  'Nobody may say yes or no.',
+  'Glasses go down without a sound.',
+  'Cross your arms while the dice roll.',
+  'Call the Boss “Boss”, always.',
+  'Compliment whoever hands you a drink.',
+];

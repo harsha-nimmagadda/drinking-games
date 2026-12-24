@@ -1,7 +1,12 @@
+import '@fontsource/alfa-slab-one/latin-400.css';
+import '@fontsource/barlow-condensed/latin-500.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import './theme.css';
 import { parseRules } from '../../drink/night';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
+import { renderHero } from './art';
 import {
   DEFAULT_SETTINGS,
   engine,
@@ -15,6 +20,7 @@ import {
   type SipState,
 } from './engine';
 import meta from './meta';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const game: GameDef<SipState, SipAction, SipPub, SipPriv, SipSettings> = {
@@ -54,6 +60,8 @@ const game: GameDef<SipState, SipAction, SipPub, SipPriv, SipSettings> = {
   },
   engine,
   createUI,
+  renderHero,
+  renderResults,
 };
 
 export default game;

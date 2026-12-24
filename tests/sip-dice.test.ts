@@ -14,6 +14,7 @@ import {
   publicView,
   resolveRoll,
   sips,
+  skip,
   summary,
   validHandout,
   type Effect,
@@ -24,7 +25,7 @@ import {
   type SipState,
 } from '../src/games/sip-dice/engine';
 import { DARES, DARE_BY_ID } from '../src/games/sip-dice/prompts';
-import { cheatRows } from '../src/games/sip-dice/ui';
+import { castOf, cheatRows, linesOf } from '../src/games/sip-dice/text';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
@@ -215,7 +216,12 @@ describe('sip-dice turns and drinks', () => {
     let s = playing(4, mkSettings(), 1, 0);
     s = rollDice(s, 3, 4); // boss (1) drinks 1, seat 3 (left of 0) drinks 2
     expect(s.last!.end).toBe(false);
-    s = must(s, 0, { t: 'ok', water: [3] });
+    expect(apply(s, 2, { t: 'water', on: true }, T0)).toBeNull(); // not a drinker
+    s = must(s, 3, { t: 'water', on: true }); // every drinker decides for themselves
+    expect(apply(s, 3, { t: 'water', on: true }, T0)).toBeNull();
+    s = must(s, 0, { t: 'ok' });
+    expect(s.water).toEqual([]);
+    expect(s.stats.waters).toEqual([0, 0, 0, 1]);
     expect(s.drinks).toEqual([0, 1, 0, 0]);
     expect(s.actor).toBe(0);
     expect(s.phase).toBe('roll');
@@ -369,6 +375,73 @@ describe('sip-dice turns and drinks', () => {
   });
 });
 
+describe('sip-dice polish fixes', () => {
+  it('a Boss who rolls 1+2 keeps the crown: no coup, nobody drinks, they roll on', () => {
+    let s = rollDice(playing(4, mkSettings(), 0, 0), 1, 2);
+    expect(ids(s.last!.effects)).toEqual(['keep']);
+    expect(s.boss).toBe(0);
+    expect(s.stats.coups).toEqual([0, 0, 0, 0]);
+    s = must(s, 0, { t: 'ok' });
+    expect([s.phase, s.actor]).toEqual(['roll', 0]);
+    expect(s.drinks).toEqual([0, 0, 0, 0]);
+  });
+
+  it('an idle player can be skipped in every phase, nobody drinks for it, the Boss keeps the crown they found', () => {
+    let s = init(players(3), mkSettings(), 3, T0);
+    expect(skip(s, (s.actor + 1) % 3, T0)).toBeNull();
+    const first = s.actor;
+    s = skip(s, first, T0)!;
+    expect([s.phase, s.actor]).toEqual(['boss', (first + 1) % 3]);
+    s = rollDice(s, 3, 5);
+    const boss = s.boss!;
+    s = skip(s, boss, T0)!;
+    expect([s.phase, s.boss, s.actor]).toEqual(['roll', boss, (boss + 1) % 3]);
+    for (const [a, b] of [[4, 5], [4, 4], [1, 1], [2, 4], [3, 4]] as const) {
+      const rolled = rollDice(playing(3), a, b);
+      const states = [playing(3), rolled, ...(rolled.pending ? [must(rolled, 0, { t: 'ok' })] : [])];
+      for (const st of states) {
+        const next = skip(st, 0, T0)!;
+        expect([next.phase, next.actor, next.pending]).toEqual(['roll', 1, null]);
+        expect(next.drinks).toEqual([0, 0, 0]);
+      }
+    }
+  });
+
+  it('counts who wore the hat; the ending names the longest-serving Boss, not the thirstiest', () => {
+    let s = playing(3, mkSettings({ rounds: 5 }), 2, 0);
+    for (const seat of [0, 1]) {
+      s = rollDice(s, 2, 4);
+      s = must(s, seat, { t: 'ok' });
+    }
+    expect(s.stats.reign).toEqual([0, 0, 2]);
+    s = must(s, 0, { t: 'end' });
+    const o = summary(publicView(s)).outcome!;
+    expect(o.winners).toEqual([]);
+    expect(o.text).toBe('{seat:2} ran the town for 2 turns.');
+    const cast = castOf(publicView(s));
+    expect(cast[0]).toMatchObject({ seat: 2, title: 'The Boss' });
+    expect(new Set(cast.map((r) => r.seat)).size).toBe(3);
+  });
+
+  it('the hat goes back on the peg when the Boss leaves', () => {
+    let s = playing(3, mkSettings(), 0, 0);
+    s = leave(s, 0, T0)!;
+    expect([s.phase, s.boss]).toEqual(['boss', null]);
+  });
+
+  it('cover lines name who drinks and how much, hand-outs share a line, no ids leak into the text', () => {
+    const who = { nameOf: (i: number) => `P${i}`, me: 1 };
+    const st = mkSettings();
+    let s = rollDice(playing(4, st, 1, 0), 3, 4);
+    expect(linesOf(s, st, who).map((l) => `${l.head}: ${l.text}`)).toEqual(['Boss drinks: You drink 1 sip for the 3', 'Seven: On the left: P3 drinks 2 sips']);
+    s = must(rollDice(playing(4, st, 1, 0), 4, 4), 0, { t: 'ok' });
+    s = must(s, 0, { t: 'handout', give: [0, 1, 3, 0] });
+    expect(linesOf(s, st, who).map((l) => l.text)).toEqual(['You 1 sip, P2 3 sips']);
+    const heavy = { ...st, night: { ...st.night, pace: 'heavy' as const } };
+    expect(linesOf(rollDice(playing(4, heavy, 1, 0), 4, 4), heavy, who)[0]!.text).toBe('P0 hands out 8 sips'); // as paced, not as on the die
+  });
+});
+
 describe('sip-dice leave()', () => {
   it('a vanished Boss: the crown is up for grabs again after the current turn, play resumes where it was', () => {
     let s = playing(4, mkSettings(), 1, 0);
@@ -429,12 +502,13 @@ describe('sip-dice leave()', () => {
 describe('sip-dice parsing, views and content', () => {
   it('parseAction accepts the good and rejects the bad', () => {
     expect(parseAction({ t: 'roll' })).toEqual({ t: 'roll' });
-    expect(parseAction({ t: 'ok' })).toEqual({ t: 'ok', water: [] });
-    expect(parseAction({ t: 'ok', water: [1, 1, 2] })).toEqual({ t: 'ok', water: [1, 2] });
+    expect(parseAction({ t: 'ok', water: [1] })).toEqual({ t: 'ok' });
+    expect(parseAction({ t: 'water', on: true })).toEqual({ t: 'water', on: true });
+    expect(parseAction({ t: 'water', on: 1 })).toBeNull();
     expect(parseAction({ t: 'handout', give: [0, 2, 1] })).toEqual({ t: 'handout', give: [0, 2, 1] });
     expect(parseAction({ t: 'point', to: 3 })).toEqual({ t: 'point', to: 3 });
     expect(parseAction({ t: 'rule', text: ' hi\u0000 there ' })).toEqual({ t: 'rule', text: 'hi there' });
-    for (const bad of [null, 5, {}, { t: 'nope' }, { t: 'ok', water: ['a'] }, { t: 'ok', water: [99] }, { t: 'point', to: -1 }, { t: 'point' }, { t: 'handout', give: [1] }, { t: 'handout', give: 'x' }, { t: 'handout', give: [0, 99] }, { t: 'rule', text: '' }, { t: 'rule', text: 7 }]) {
+    for (const bad of [null, 5, {}, { t: 'nope' }, { t: 'water' }, { t: 'point', to: -1 }, { t: 'point' }, { t: 'handout', give: [1] }, { t: 'handout', give: 'x' }, { t: 'handout', give: [0, 99] }, { t: 'rule', text: '' }, { t: 'rule', text: 7 }]) {
       expect(parseAction(bad), JSON.stringify(bad)).toBeNull();
     }
   });
@@ -501,8 +575,8 @@ describe('sip-dice parsing, views and content', () => {
   });
 
   it('cheat sheet reflects the rule set', () => {
-    const classic = cheatRows(mkSettings()).map((r) => r.join(' ')).join('\n');
-    const hard = cheatRows(mkSettings({ ruleSet: 'hardcore' })).map((r) => r.join(' ')).join('\n');
+    const classic = cheatRows(mkSettings()).map((r) => `${r.roll} ${r.text}`).join('\n');
+    const hard = cheatRows(mkSettings({ ruleSet: 'hardcore' })).map((r) => `${r.roll} ${r.text}`).join('\n');
     expect(classic).toContain('4 sips');
     expect(hard).toContain('8 sips');
     expect(hard).toContain('shot');
@@ -545,7 +619,7 @@ function autoAction(s: SipState, rng: ReturnType<typeof makeRng>): SipAction {
     case 'roll':
       return { t: 'roll' };
     case 'result':
-      return { t: 'ok', water: rng.int(5) === 0 ? [s.actor] : [] };
+      return { t: 'ok' };
     case 'pick': {
       const p = s.pending!;
       if (p.k === 'social') return rng.int(2) === 0 ? { t: 'social' } : { t: 'point', to: live[rng.int(live.length)]! };
